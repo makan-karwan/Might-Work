@@ -10,11 +10,12 @@ select tables_are(
   'The public schema has exactly the expected tables'
 );
 select views_are('public', array['trip_overview'], 'The public schema has exactly the expected views');
--- rls_auto_enable is installed by Supabase on new projects; it is not part of our schema.
-select functions_are(
-  'public',
+-- rls_auto_enable is installed by Supabase on hosted projects only; it is not part of our schema.
+select bag_eq(
+  $$ select proname::text from pg_proc
+     where pronamespace = 'public'::regnamespace and proname <> 'rls_auto_enable' $$,
   array['accept_invitation', 'create_trip', 'delete_account', 'handle_new_user', 'health_check',
-        'is_trip_member', 'is_trip_organizer', 'rls_auto_enable', 'set_updated_at', 'shares_trip_with'],
+        'is_trip_member', 'is_trip_organizer', 'set_updated_at', 'shares_trip_with'],
   'The public schema has exactly the expected functions'
 );
 
