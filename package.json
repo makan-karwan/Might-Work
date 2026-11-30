@@ -8,6 +8,7 @@
     "lint": "turbo lint",
     "format": "turbo format",
     "typecheck": "turbo typecheck",
+    "test": "turbo test",
     "db:types": "supabase gen types typescript --remote > apps/web/lib/supabase/database.types.ts",
     "db:push": "supabase db push --include-seed",
     "db:test": "supabase test db --remote"

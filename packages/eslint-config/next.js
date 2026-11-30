@@ -18,6 +18,8 @@ export const nextJsConfig = [
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Generated test coverage report:
+    "coverage/**",
   ]),
   {
     languageOptions: {
