@@ -38,6 +38,7 @@ pnpm dev          # start the dev server
 pnpm build        # production build
 pnpm lint         # lint all packages
 pnpm typecheck    # type-check all packages
+pnpm test         # run the app unit tests
 ```
 
 To add a shadcn component (it goes into `packages/ui/src/components`):
@@ -89,3 +90,27 @@ Both clients act as the logged-in user, so row level security decides what they 
 can only read or change trips they are a member of (NFR-03). Create trips with
 `supabase.rpc("create_trip", ...)` and accept invitations with
 `supabase.rpc("accept_invitation", ...)`; the `trip_overview` view gives each trip's status.
+
+## Tests
+
+Every change must keep all tests passing (see the coding standard).
+
+**App unit tests** (Vitest, in `apps/web`, next to the code they test as `*.test.ts`):
+
+```bash
+pnpm test                                  # run all app tests
+pnpm --filter web test:coverage            # run them with a coverage report
+```
+
+The coverage run fails if any line, branch or function in `apps/web/lib`, `apps/web/app/api`
+or `apps/web/proxy.ts` is not tested. Open `apps/web/coverage/index.html` to see what is missing.
+
+**Database tests** (pgTAP, in `supabase/tests/database`): one file per area (profiles, trips,
+invitations, itinerary items, expenses, change log, trip overview, account deletion, schema).
+Each file includes `_setup.psql`, which creates four users (Alice organizes a trip, Bob is a
+member, Carol is invited, Eve is a stranger) and a `pg_temp.act_as(user_id, email)` helper to
+run statements as that user. Everything is rolled back, so no test data is left behind.
+
+```bash
+pnpm db:test   # runs against the linked project; the CLI asks you to confirm first
+```
