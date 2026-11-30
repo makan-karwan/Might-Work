@@ -7,13 +7,17 @@
     "dev": "turbo dev",
     "lint": "turbo lint",
     "format": "turbo format",
-    "typecheck": "turbo typecheck"
+    "typecheck": "turbo typecheck",
+    "db:types": "supabase gen types typescript --remote > apps/web/lib/supabase/database.types.ts",
+    "db:push": "supabase db push --include-seed",
+    "db:test": "supabase test db --remote"
   },
   "devDependencies": {
     "@workspace/eslint-config": "workspace:*",
     "@workspace/typescript-config": "workspace:*",
     "prettier": "^3.9.10",
     "prettier-plugin-tailwindcss": "^0.8.1",
+    "supabase": "^3.4.0",
     "turbo": "^2.11.10",
     "typescript": "^5"
   },
