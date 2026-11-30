@@ -1,0 +1,72 @@
+-- Shared set-up for every database test file. Include it right after `begin;` with:
+--   \ir _setup.psql
+-- Everything it creates is rolled back at the end of each test file.
+
+-- On a hosted project the runner logs in as cli_login_postgres, which cannot use the extensions
+-- schema where pgTAP lives. Run as postgres so the pgTAP functions are found.
+set local role postgres;
+set local search_path = public, extensions;
+
+-- act_as(user_id, email): make the following statements run as that logged-in user, the way
+-- requests from the app do. act_as(null) acts as a visitor who is not logged in.
+-- act_as_admin() switches back to postgres to set up data that bypasses the access rules.
+create function pg_temp.act_as(p_user uuid, p_email text default null)
+returns void
+language plpgsql
+as $$
+declare
+  api_role text := case when p_user is null then 'anon' else 'authenticated' end;
+begin
+  perform set_config('role', 'postgres', true);
+  perform set_config(
+    'request.jwt.claims',
+    json_build_object('sub', p_user, 'email', p_email, 'role', api_role)::text,
+    true
+  );
+  perform set_config('role', api_role, true);
+end;
+$$;
+
+create function pg_temp.act_as_admin()
+returns void
+language plpgsql
+as $$
+begin
+  perform set_config('role', 'postgres', true);
+  perform set_config('request.jwt.claims', '', true);
+end;
+$$;
+
+grant execute on function pg_temp.act_as(uuid, text), pg_temp.act_as_admin() to anon, authenticated;
+
+-- Users. Their profiles are created by the sign-up trigger.
+--   Alice organizes the test trip, Bob is a member, Carol is invited but has not accepted yet,
+--   Eve is not connected to the trip at all.
+insert into auth.users (id, email, raw_user_meta_data, aud, role) values
+  ('00000000-0000-0000-0000-00000000000a', 'alice@example.com', '{"name": "Alice"}', 'authenticated', 'authenticated'),
+  ('00000000-0000-0000-0000-00000000000b', 'bob@example.com', '{"name": "Bob"}', 'authenticated', 'authenticated'),
+  ('00000000-0000-0000-0000-00000000000c', 'carol@example.com', '{"name": "Carol"}', 'authenticated', 'authenticated'),
+  ('00000000-0000-0000-0000-00000000000e', 'eve@example.com', '{"name": "Eve"}', 'authenticated', 'authenticated');
+
+insert into public.destinations (city, country) values ('Test City', 'Testland');
+
+-- An upcoming trip with Alice as organizer and Bob as member, and a pending invite for Carol.
+insert into public.trips (id, title, destination_id, organizer_id, start_date, end_date) values (
+  '10000000-0000-0000-0000-000000000001',
+  'Test trip',
+  (select id from public.destinations where city = 'Test City'),
+  '00000000-0000-0000-0000-00000000000a',
+  current_date + 30,
+  current_date + 40
+);
+
+insert into public.trip_members (trip_id, user_id, role) values
+  ('10000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-00000000000a', 'organizer'),
+  ('10000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-00000000000b', 'member');
+
+insert into public.invitations (id, trip_id, email, invited_by) values (
+  '20000000-0000-0000-0000-000000000001',
+  '10000000-0000-0000-0000-000000000001',
+  'carol@example.com',
+  '00000000-0000-0000-0000-00000000000a'
+);
