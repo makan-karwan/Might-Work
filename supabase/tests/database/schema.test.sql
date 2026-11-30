@@ -1,0 +1,88 @@
+-- Structure tests: the right tables, functions and access rules exist, and nothing is left open.
+begin;
+\ir _setup.psql
+
+select plan(21);
+
+select tables_are(
+  'public',
+  array['change_log', 'destinations', 'expenses', 'invitations', 'itinerary_items', 'profiles', 'trip_members', 'trips'],
+  'The public schema has exactly the expected tables'
+);
+select views_are('public', array['trip_overview'], 'The public schema has exactly the expected views');
+-- rls_auto_enable is installed by Supabase on new projects; it is not part of our schema.
+select functions_are(
+  'public',
+  array['accept_invitation', 'create_trip', 'delete_account', 'handle_new_user', 'health_check',
+        'is_trip_member', 'is_trip_organizer', 'rls_auto_enable', 'set_updated_at', 'shares_trip_with'],
+  'The public schema has exactly the expected functions'
+);
+
+select is_empty(
+  $$ select c.relname from pg_class c
+     where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and not c.relrowsecurity $$,
+  'Row level security is enabled on every table'
+);
+select is_empty(
+  $$ select c.relname, p.privilege_type
+     from pg_class c, lateral (values ('select'), ('insert'), ('update'), ('delete'), ('truncate'),
+                                      ('references'), ('trigger'), ('maintain')) as p (privilege_type)
+     where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'v')
+       and has_table_privilege('anon', c.oid, p.privilege_type) $$,
+  'Visitors who are not logged in have no access to any table or view'
+);
+select is_empty(
+  $$ select c.relname, p.privilege_type
+     from pg_class c, lateral (values ('truncate'), ('references'), ('trigger'), ('maintain')) as p (privilege_type)
+     where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'v')
+       and has_table_privilege('authenticated', c.oid, p.privilege_type) $$,
+  'Logged-in users cannot truncate tables or add triggers or references'
+);
+select is_empty(
+  $$ select p.proname from pg_proc p
+     where p.pronamespace = 'public'::regnamespace and p.proname <> 'health_check'
+       and p.prorettype <> 'event_trigger'::regtype
+       and has_function_privilege('anon', p.oid, 'execute') $$,
+  'Visitors who are not logged in can only call health_check'
+);
+select is_empty(
+  $$ select p.proname from pg_proc p
+     where p.pronamespace = 'public'::regnamespace
+       and p.proname in ('handle_new_user', 'set_updated_at')
+       and has_function_privilege('authenticated', p.oid, 'execute') $$,
+  'Logged-in users cannot call the trigger functions directly'
+);
+select ok(
+  has_function_privilege('anon', 'public.health_check()', 'execute'),
+  'Visitors who are not logged in can call health_check'
+);
+select is_empty(
+  $$ select p.proname from pg_proc p
+     where p.pronamespace = 'public'::regnamespace and p.prosecdef and p.proname <> 'rls_auto_enable'
+       and not coalesce(p.proconfig, '{}') @> array['search_path=""'] $$,
+  'Every security definer function pins an empty search_path'
+);
+select ok(
+  (select 'security_invoker=true' = any (c.reloptions) from pg_class c where c.oid = 'public.trip_overview'::regclass),
+  'trip_overview runs with the caller''s access rules'
+);
+
+select has_trigger('auth', 'users', 'on_auth_user_created', 'Sign-up creates a profile');
+select has_trigger('public', 'itinerary_items', 'itinerary_items_set_updated_at', 'Item edits update updated_at');
+
+select policies_are('public', 'profiles',
+  array['Read own and fellow members'' profiles', 'Update own profile']);
+select policies_are('public', 'destinations', array['Logged-in users read destinations']);
+select policies_are('public', 'trips', array['Members read their trips', 'Organizer updates the trip']);
+select policies_are('public', 'trip_members', array['Members see who is on the trip']);
+select policies_are('public', 'invitations',
+  array['Members and invitee read invitations', 'Organizer sends invitations', 'Organizer withdraws invitations']);
+select policies_are('public', 'itinerary_items',
+  array['Members read items', 'Members add items', 'Members edit items', 'Members delete items']);
+select policies_are('public', 'expenses',
+  array['Members read expenses', 'Members record what they paid', 'Payer edits own expense', 'Payer deletes own expense']);
+select policies_are('public', 'change_log',
+  array['Members read the change log', 'Members write log entries as themselves']);
+
+select * from finish();
+rollback;
