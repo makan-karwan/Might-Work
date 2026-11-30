@@ -114,3 +114,18 @@ run statements as that user. Everything is rolled back, so no test data is left 
 ```bash
 pnpm db:test   # runs against the linked project; the CLI asks you to confirm first
 ```
+
+## Continuous integration
+
+Every pull request to `main` runs two GitHub Actions checks (`.github/workflows/ci.yml`):
+
+- **App checks**: lint, type-check, unit tests with the 100% coverage threshold, and a production build.
+- **Database tests**: starts a throwaway local Supabase database, applies every migration and the
+  seed data, then runs all pgTAP tests. It never touches the hosted project.
+
+The `main` branch ruleset requires both checks to pass (and one approving review) before a pull
+request can be merged. To run the database tests the same way on your machine (needs Docker):
+
+```bash
+pnpm exec supabase db start && pnpm exec supabase test db
+```
