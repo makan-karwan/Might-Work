@@ -1,0 +1,127 @@
+-- Itinerary items: any member can add, edit, delete and view them (US-09 to US-12).
+begin;
+\ir _setup.psql
+
+select plan(20);
+
+-- Adding
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000b', 'bob@example.com');
+
+select lives_ok(
+  $$ insert into public.itinerary_items (id, trip_id, kind, title, item_date, start_time, end_time, location, note, url)
+     values ('30000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'activity', 'Museum',
+             current_date + 31, '10:00', '12:00', 'Old town', 'Buy tickets online', 'https://example.com') $$,
+  'A member can add an item with a note and a link (US-09, US-14)'
+);
+select is(
+  (select created_by from public.itinerary_items where id = '30000000-0000-0000-0000-000000000001'),
+  '00000000-0000-0000-0000-00000000000b'::uuid,
+  'The item records who added it'
+);
+select throws_ok(
+  $$ insert into public.itinerary_items (trip_id, kind, title, item_date, start_time, end_time, created_by)
+     values ('10000000-0000-0000-0000-000000000001', 'activity', 'Spoof', current_date + 31, '10:00', '11:00',
+             '00000000-0000-0000-0000-00000000000a') $$,
+  '42501', null,
+  'A member cannot add an item in someone else''s name'
+);
+select throws_ok(
+  $$ insert into public.itinerary_items (trip_id, kind, title, item_date, start_time, end_time)
+     values ('10000000-0000-0000-0000-000000000001', 'activity', 'Backwards', current_date + 31, '12:00', '10:00') $$,
+  '23514', null,
+  'An item cannot end before it starts'
+);
+select throws_ok(
+  $$ insert into public.itinerary_items (trip_id, kind, title, item_date, start_time, end_time)
+     values ('10000000-0000-0000-0000-000000000001', 'activity', 'Zero', current_date + 31, '10:00', '10:00') $$,
+  '23514', null,
+  'An item cannot end at the moment it starts'
+);
+select throws_ok(
+  $$ insert into public.itinerary_items (trip_id, kind, title, item_date, start_time, end_time)
+     values ('10000000-0000-0000-0000-000000000001', 'party', 'Wrong kind', current_date + 31, '10:00', '11:00') $$,
+  '23514', null,
+  'The kind must be transport, lodging or activity'
+);
+select throws_ok(
+  $$ insert into public.itinerary_items (trip_id, kind, title, item_date, start_time, end_time)
+     values ('10000000-0000-0000-0000-000000000001', 'lodging', '', current_date + 31, '10:00', '11:00') $$,
+  '23514', null,
+  'An item needs a title'
+);
+
+-- Viewing
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000a', 'alice@example.com');
+select results_eq(
+  'select title from public.itinerary_items', array['Museum'], 'Other members see the item'
+);
+
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000c', 'carol@example.com');
+select is_empty('select * from public.itinerary_items', 'Someone invited but not yet joined cannot see items');
+
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000e', 'eve@example.com');
+select is_empty('select * from public.itinerary_items', 'A stranger cannot see items');
+
+select pg_temp.act_as(null);
+select throws_ok('select * from public.itinerary_items', '42501', null, 'Visitors cannot read items');
+
+-- A stranger cannot change anything
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000e', 'eve@example.com');
+select throws_ok(
+  $$ insert into public.itinerary_items (trip_id, kind, title, item_date, start_time, end_time)
+     values ('10000000-0000-0000-0000-000000000001', 'activity', 'Intruder', current_date + 31, '10:00', '11:00') $$,
+  '42501', null,
+  'A stranger cannot add items'
+);
+update public.itinerary_items set title = 'Hacked';
+delete from public.itinerary_items;
+
+-- Editing
+select pg_temp.act_as_admin();
+select results_eq(
+  'select title from public.itinerary_items', array['Museum'], 'A stranger cannot edit or delete items'
+);
+update public.itinerary_items set updated_at = '2000-01-01' where id = '30000000-0000-0000-0000-000000000001';
+
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000a', 'alice@example.com');
+select lives_ok(
+  $$ update public.itinerary_items set title = 'Art museum', start_time = '09:00'
+     where id = '30000000-0000-0000-0000-000000000001' $$,
+  'Any member can edit an item, not only the one who added it (US-10)'
+);
+select results_eq(
+  $$ select title, start_time from public.itinerary_items where id = '30000000-0000-0000-0000-000000000001' $$,
+  $$ values ('Art museum'::text, '09:00'::time) $$,
+  'The edit is saved'
+);
+select ok(
+  (select updated_at > '2000-01-01' from public.itinerary_items where id = '30000000-0000-0000-0000-000000000001'),
+  'Editing an item updates updated_at'
+);
+select throws_ok(
+  $$ update public.itinerary_items set end_time = '08:00' where id = '30000000-0000-0000-0000-000000000001' $$,
+  '23514', null,
+  'An edit cannot make the item end before it starts'
+);
+
+-- An item cannot be moved to a trip the member is not on.
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000e', 'eve@example.com');
+select set_config('test.eve_trip', public.create_trip(
+  (select id from public.destinations where city = 'Test City'), current_date + 1, current_date + 2)::text, true);
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000a', 'alice@example.com');
+select throws_ok(
+  $$ update public.itinerary_items set trip_id = current_setting('test.eve_trip')::uuid
+     where id = '30000000-0000-0000-0000-000000000001' $$,
+  '42501', null,
+  'An item cannot be moved to a trip the member is not on'
+);
+
+-- Deleting
+select lives_ok(
+  $$ delete from public.itinerary_items where id = '30000000-0000-0000-0000-000000000001' $$,
+  'Any member can delete an item (US-11)'
+);
+select is_empty('select * from public.itinerary_items', 'The deleted item is gone');
+
+select * from finish();
+rollback;

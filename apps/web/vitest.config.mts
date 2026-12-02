@@ -1,0 +1,31 @@
+import { fileURLToPath } from "node:url"
+
+import { defineConfig } from "vitest/config"
+
+// Every line of app logic must be covered by tests (Definition of Done: all tests pass).
+const FULL_COVERAGE = 100
+
+export default defineConfig({
+  resolve: {
+    alias: { "@": fileURLToPath(new URL(".", import.meta.url)) },
+  },
+  test: {
+    environment: "node",
+    include: ["**/*.test.ts"],
+    exclude: ["node_modules", ".next"],
+    restoreMocks: true,
+    unstubEnvs: true,
+    coverage: {
+      provider: "v8",
+      include: ["lib", "app/api", "proxy.ts"],
+      // Generated from the database schema; there is no logic to test.
+      exclude: ["lib/supabase/database.types.ts"],
+      thresholds: {
+        lines: FULL_COVERAGE,
+        functions: FULL_COVERAGE,
+        branches: FULL_COVERAGE,
+        statements: FULL_COVERAGE,
+      },
+    },
+  },
+})

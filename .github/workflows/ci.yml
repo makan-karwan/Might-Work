@@ -1,0 +1,67 @@
+# Runs every check on each pull request to main and on every push to main.
+# The "protect main" ruleset requires both jobs to pass before a pull request can be merged.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+# Cancel an older run on the same branch when new commits are pushed.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    name: App checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      # Installs the pnpm version from "packageManager" in package.json.
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Type-check
+        run: pnpm typecheck
+
+      # Fails if any test fails or coverage drops below 100%.
+      - name: Unit tests with coverage
+        run: pnpm --filter web test:coverage
+
+      - name: Build
+        run: pnpm build
+
+  database:
+    name: Database tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      # Installs the Supabase CLI version pinned in pnpm-lock.yaml.
+      - uses: supabase/setup-cli@v3
+
+      # Starts a throwaway Postgres in Docker and applies every migration and the seed data,
+      # so migrations that fail to apply also fail the check.
+      - name: Start database
+        run: supabase db start
+
+      - name: Run database tests
+        run: supabase test db
