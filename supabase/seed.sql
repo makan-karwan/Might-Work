@@ -1,0 +1,30 @@
+-- Starter data, loaded into the hosted project by `pnpm db:push`. Safe to run more than once.
+-- Destinations that the city search (US-04) can find.
+insert into public.destinations (city, country) values
+  ('Erbil', 'Iraq'),
+  ('Sulaymaniyah', 'Iraq'),
+  ('Duhok', 'Iraq'),
+  ('Baghdad', 'Iraq'),
+  ('Istanbul', 'Turkey'),
+  ('Antalya', 'Turkey'),
+  ('Dubai', 'United Arab Emirates'),
+  ('Doha', 'Qatar'),
+  ('Amman', 'Jordan'),
+  ('Beirut', 'Lebanon'),
+  ('Cairo', 'Egypt'),
+  ('Tbilisi', 'Georgia'),
+  ('Baku', 'Azerbaijan'),
+  ('London', 'United Kingdom'),
+  ('Paris', 'France'),
+  ('Rome', 'Italy'),
+  ('Barcelona', 'Spain'),
+  ('Berlin', 'Germany'),
+  ('Amsterdam', 'Netherlands'),
+  ('Vienna', 'Austria'),
+  ('Prague', 'Czechia'),
+  ('Athens', 'Greece'),
+  ('Kuala Lumpur', 'Malaysia'),
+  ('Bangkok', 'Thailand'),
+  ('Tokyo', 'Japan'),
+  ('New York', 'United States')
+on conflict (city, country) do nothing;
