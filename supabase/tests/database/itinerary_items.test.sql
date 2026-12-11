@@ -2,7 +2,7 @@
 begin;
 \ir _setup.psql
 
-select plan(20);
+select plan(30);
 
 -- Adding
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000b', 'bob@example.com');
@@ -50,10 +50,64 @@ select throws_ok(
   'An item needs a title'
 );
 
+-- Transport items keep their form of transport and route (issue #64).
+select lives_ok(
+  $$ insert into public.itinerary_items (id, trip_id, kind, title, item_date, start_time, end_time,
+                                         transport_mode, depart_from, arrive_at)
+     values ('30000000-0000-0000-0000-000000000005', '10000000-0000-0000-0000-000000000001', 'transport',
+             'Flight to the coast', current_date + 32, '06:00', '07:30', 'flight', 'Erbil', 'Antalya') $$,
+  'A member can add a transport item with its form of transport and route'
+);
+select throws_ok(
+  $$ insert into public.itinerary_items (trip_id, kind, title, item_date, start_time, end_time, transport_mode)
+     values ('10000000-0000-0000-0000-000000000001', 'transport', 'Bus', current_date + 32, '06:00', '07:00', 'bus') $$,
+  '23514', null,
+  'A transport item needs where it leaves from and where it goes'
+);
+select throws_ok(
+  $$ insert into public.itinerary_items (trip_id, kind, title, item_date, start_time, end_time,
+                                         transport_mode, depart_from, arrive_at)
+     values ('10000000-0000-0000-0000-000000000001', 'transport', 'Rocket', current_date + 32, '06:00', '07:00',
+             'rocket', 'A', 'B') $$,
+  '23514', null,
+  'The form of transport must be one of the known kinds'
+);
+select throws_ok(
+  $$ insert into public.itinerary_items (trip_id, kind, title, item_date, start_time, end_time, transport_mode)
+     values ('10000000-0000-0000-0000-000000000001', 'activity', 'Tour', current_date + 32, '06:00', '07:00', 'bus') $$,
+  '23514', null,
+  'Only transport items have a form of transport'
+);
+
+-- Dates must be within the trip (30 to 40 days from now).
+select throws_ok(
+  $$ insert into public.itinerary_items (trip_id, kind, title, item_date, start_time, end_time)
+     values ('10000000-0000-0000-0000-000000000001', 'activity', 'Too early', current_date + 29, '10:00', '11:00') $$,
+  '23514', null,
+  'An item cannot be before the trip starts'
+);
+select throws_ok(
+  $$ insert into public.itinerary_items (trip_id, kind, title, item_date, start_time, end_time)
+     values ('10000000-0000-0000-0000-000000000001', 'activity', 'Too late', current_date + 41, '10:00', '11:00') $$,
+  '23514', null,
+  'An item cannot be after the trip ends'
+);
+select lives_ok(
+  $$ insert into public.itinerary_items (trip_id, kind, title, item_date, start_time, end_time)
+     values ('10000000-0000-0000-0000-000000000001', 'activity', 'Overlapping visit', current_date + 31,
+             '11:00', '13:00') $$,
+  'Overlapping items are allowed (the page only warns)'
+);
+delete from public.itinerary_items where title = 'Overlapping visit';
+
 -- Viewing
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000a', 'alice@example.com');
 select results_eq(
-  'select title from public.itinerary_items', array['Museum'], 'Other members see the item'
+  $$ select title, transport_mode, depart_from, arrive_at from public.itinerary_items
+     order by item_date, start_time $$,
+  $$ values ('Museum'::text, null::text, null::text, null::text),
+            ('Flight to the coast', 'flight', 'Erbil', 'Antalya') $$,
+  'Other members see the items, with transport details'
 );
 
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000c', 'carol@example.com');
@@ -79,7 +133,9 @@ delete from public.itinerary_items;
 -- Editing
 select pg_temp.act_as_admin();
 select results_eq(
-  'select title from public.itinerary_items', array['Museum'], 'A stranger cannot edit or delete items'
+  'select title from public.itinerary_items order by title',
+  array['Flight to the coast', 'Museum'],
+  'A stranger cannot edit or delete items'
 );
 update public.itinerary_items set updated_at = '2000-01-01' where id = '30000000-0000-0000-0000-000000000001';
 
@@ -103,6 +159,22 @@ select throws_ok(
   '23514', null,
   'An edit cannot make the item end before it starts'
 );
+select throws_ok(
+  $$ update public.itinerary_items set item_date = current_date + 50 where id = '30000000-0000-0000-0000-000000000001' $$,
+  '23514', null,
+  'An edit cannot move the item outside the trip dates'
+);
+select lives_ok(
+  $$ update public.itinerary_items set transport_mode = 'train', arrive_at = 'Istanbul'
+     where id = '30000000-0000-0000-0000-000000000005' $$,
+  'A transport item''s form of transport and route can be edited'
+);
+select throws_ok(
+  $$ update public.itinerary_items set created_by = '00000000-0000-0000-0000-00000000000a'
+     where id = '30000000-0000-0000-0000-000000000001' $$,
+  '42501', null,
+  'Who added an item cannot be changed'
+);
 
 -- An item cannot be moved to a trip the member is not on.
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000e', 'eve@example.com');
@@ -121,7 +193,10 @@ select lives_ok(
   $$ delete from public.itinerary_items where id = '30000000-0000-0000-0000-000000000001' $$,
   'Any member can delete an item (US-11)'
 );
-select is_empty('select * from public.itinerary_items', 'The deleted item is gone');
+select is_empty(
+  $$ select * from public.itinerary_items where id = '30000000-0000-0000-0000-000000000001' $$,
+  'The deleted item is gone'
+);
 
 select * from finish();
 rollback;

@@ -229,7 +229,9 @@ export type Database = {
       itinerary_items: {
         Row: {
           created_at: string
+          arrive_at: string | null
           created_by: string | null
+          depart_from: string | null
           end_time: string
           id: string
           item_date: string
@@ -238,6 +240,7 @@ export type Database = {
           note: string | null
           start_time: string
           title: string
+          transport_mode: string | null
           trip_id: string
           updated_at: string
           url: string | null
@@ -245,7 +248,9 @@ export type Database = {
         ComputedFields: never
         Insert: {
           created_at?: string
+          arrive_at?: string | null
           created_by?: string | null
+          depart_from?: string | null
           end_time: string
           id?: string
           item_date: string
@@ -254,13 +259,16 @@ export type Database = {
           note?: string | null
           start_time: string
           title: string
+          transport_mode?: string | null
           trip_id: string
           updated_at?: string
           url?: string | null
         }
         Update: {
           created_at?: string
+          arrive_at?: string | null
           created_by?: string | null
+          depart_from?: string | null
           end_time?: string
           id?: string
           item_date?: string
@@ -269,6 +277,7 @@ export type Database = {
           note?: string | null
           start_time?: string
           title?: string
+          transport_mode?: string | null
           trip_id?: string
           updated_at?: string
           url?: string | null
