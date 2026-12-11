@@ -2,7 +2,7 @@
 begin;
 \ir _setup.psql
 
-select plan(21);
+select plan(22);
 
 select tables_are(
   'public',
@@ -14,7 +14,7 @@ select views_are('public', array['trip_overview'], 'The public schema has exactl
 select bag_eq(
   $$ select proname::text from pg_proc
      where pronamespace = 'public'::regnamespace and proname <> 'rls_auto_enable' $$,
-  array['accept_invitation', 'create_trip', 'delete_account', 'handle_new_user', 'health_check',
+  array['accept_invitation', 'check_item_date', 'create_trip', 'delete_account', 'handle_new_user', 'health_check',
         'invite_to_trip', 'is_trip_member', 'is_trip_organizer', 'log_trip_change', 'my_invitations',
         'set_updated_at', 'shares_trip_with'],
   'The public schema has exactly the expected functions'
@@ -50,7 +50,7 @@ select is_empty(
 select is_empty(
   $$ select p.proname from pg_proc p
      where p.pronamespace = 'public'::regnamespace
-       and p.proname in ('handle_new_user', 'log_trip_change', 'set_updated_at')
+       and p.proname in ('check_item_date', 'handle_new_user', 'log_trip_change', 'set_updated_at')
        and has_function_privilege('authenticated', p.oid, 'execute') $$,
   'Logged-in users cannot call the trigger functions directly'
 );
@@ -71,6 +71,7 @@ select ok(
 
 select has_trigger('auth', 'users', 'on_auth_user_created', 'Sign-up creates a profile');
 select has_trigger('public', 'itinerary_items', 'itinerary_items_set_updated_at', 'Item edits update updated_at');
+select has_trigger('public', 'itinerary_items', 'itinerary_items_check_date', 'Item dates are checked against the trip');
 
 select policies_are('public', 'profiles',
   array['Read own and fellow members'' profiles', 'Update own profile']);

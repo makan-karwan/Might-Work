@@ -24,7 +24,10 @@ describe("GET /api/auth/confirm", () => {
   it("logs the person in and sends them to the next page", async () => {
     const response = await get("token_hash=abc&type=invite&next=/invitations")
 
-    expect(supabase.auth.verifyOtp).toHaveBeenCalledWith({ type: "invite", token_hash: "abc" })
+    expect(supabase.auth.verifyOtp).toHaveBeenCalledWith({
+      type: "invite",
+      token_hash: "abc",
+    })
     expect(response.status).toBe(307)
     expect(response.headers.get("location")).toBe("https://rebaz.test/invitations")
   })
@@ -35,11 +38,14 @@ describe("GET /api/auth/confirm", () => {
     expect(response.headers.get("location")).toBe("https://rebaz.test/")
   })
 
-  it.each(["https://evil.test/", "//evil.test/"])("never leaves the site (next=%s)", async (next) => {
-    const response = await get(`token_hash=abc&type=invite&next=${encodeURIComponent(next)}`)
+  it.each(["https://evil.test/", "//evil.test/", "/\\evil.test/", "/\\/evil.test/", "http://["])(
+    "never leaves the site (next=%s)",
+    async (next) => {
+      const response = await get(`token_hash=abc&type=invite&next=${encodeURIComponent(next)}`)
 
-    expect(response.headers.get("location")).toBe("https://rebaz.test/")
-  })
+      expect(response.headers.get("location")).toBe("https://rebaz.test/")
+    }
+  )
 
   it("sends the person to log in when the link is invalid or expired", async () => {
     supabase.auth.verifyOtp.mockResolvedValue({ error: { message: "expired" } })

@@ -12,15 +12,29 @@ export async function GET(request: NextRequest) {
   const tokenHash = params.get("token_hash")
   const type = params.get("type") as EmailOtpType | null
 
-  // Only follow paths on this site, so the link cannot send people somewhere else.
-  const next = params.get("next") ?? "/"
-  const destination = next.startsWith("/") && !next.startsWith("//") ? next : "/"
+  const destination = sameSiteUrl(params.get("next"), request.url)
 
   if (tokenHash && type) {
     const supabase = await createClient()
-    const { error } = await supabase.auth.verifyOtp({ type, token_hash: tokenHash })
-    if (!error) return NextResponse.redirect(new URL(destination, request.url))
+    const { error } = await supabase.auth.verifyOtp({
+      type,
+      token_hash: tokenHash,
+    })
+    if (!error) return NextResponse.redirect(destination)
   }
 
   return NextResponse.redirect(new URL("/accounts?error=link", request.url))
+}
+
+// The URL of `next` if it is on this site, otherwise the home page, so the link in an email cannot
+// send people somewhere else. Origins are compared after parsing because browsers read
+// "/\evil.test" as "//evil.test".
+function sameSiteUrl(next: string | null, requestUrl: string): URL {
+  const home = new URL("/", requestUrl)
+  try {
+    const url = new URL(next ?? "/", requestUrl)
+    return url.origin === home.origin ? url : home
+  } catch {
+    return home
+  }
 }
