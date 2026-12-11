@@ -3,7 +3,7 @@
 begin;
 \ir _setup.psql
 
-select plan(22);
+select plan(26);
 
 -- create_trip
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000e', 'eve@example.com');
@@ -35,8 +35,29 @@ select lives_ok(
 );
 select throws_ok(
   $$ select public.create_trip((select id from public.destinations where city = 'Test City'), current_date + 9, current_date + 5) $$,
-  '23514', null,
+  '23514', 'The end date cannot be before the start date',
   'A trip cannot end before it starts'
+);
+select throws_ok(
+  $$ select public.create_trip((select id from public.destinations where city = 'Test City'), current_date - 1, current_date + 5) $$,
+  '23514', 'The start date cannot be in the past',
+  'A trip cannot start in the past'
+);
+select is(
+  (select title from public.trips where id = public.create_trip(
+     (select id from public.destinations where city = 'Test City'), current_date + 1, current_date + 2, '   ')),
+  null,
+  'A blank title is saved as no title'
+);
+select results_eq(
+  $$ select action, user_id from public.change_log where trip_id = current_setting('test.trip_id')::uuid $$,
+  $$ values ('trip_created'::text, '00000000-0000-0000-0000-00000000000e'::uuid) $$,
+  'Creating a trip is recorded in the change log as the creator'
+);
+select results_eq(
+  $$ select city, member_count, item_count from public.trip_overview where id = current_setting('test.trip_id')::uuid $$,
+  $$ values ('Test City'::text, 1::bigint, 0::bigint) $$,
+  'The new trip appears in the creator''s overview'
 );
 select throws_ok(
   $$ select public.create_trip(-1, current_date, current_date + 1) $$,
