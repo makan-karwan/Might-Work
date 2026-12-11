@@ -1,0 +1,189 @@
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
+import { createClient } from "@/lib/supabase/server"
+import { fakeQuery, fakeSupabase, type FakeSupabase } from "@/lib/testing/fake-supabase"
+
+import { deleteAccount, getCurrentUser, logIn, logOut, register } from "./accounts"
+
+vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }))
+
+let supabase: FakeSupabase
+
+beforeEach(() => {
+  supabase = fakeSupabase()
+  vi.mocked(createClient).mockResolvedValue(supabase as never)
+})
+
+describe("register", () => {
+  const valid = { name: "  Alice ", email: " Alice@Example.com ", password: "secret1" }
+
+  it("signs up with the trimmed name and lower-case email", async () => {
+    supabase.auth.signUp.mockResolvedValue({
+      data: { user: { identities: [{}] }, session: {} },
+      error: null,
+    })
+
+    const result = await register(valid)
+
+    expect(supabase.auth.signUp).toHaveBeenCalledWith({
+      email: "alice@example.com",
+      password: "secret1",
+      options: { data: { name: "Alice" } },
+    })
+    expect(result).toEqual({ ok: true, data: { needsConfirmation: false } })
+  })
+
+  it("says when the user must confirm their email first", async () => {
+    supabase.auth.signUp.mockResolvedValue({
+      data: { user: { identities: [{}] }, session: null },
+      error: null,
+    })
+
+    expect(await register(valid)).toEqual({ ok: true, data: { needsConfirmation: true } })
+  })
+
+  it.each([
+    [{ ...valid, name: " " }, /name/],
+    [{ ...valid, name: "x".repeat(101) }, /name/],
+    [{ ...valid, email: "not-an-email" }, /valid email/],
+    [{ ...valid, email: 42 }, /valid email/],
+    [{ ...valid, password: "12345" }, /at least 6/],
+    [{ ...valid, password: undefined }, /at least 6/],
+    [null, /name/],
+  ])("rejects invalid input %#", async (input, message) => {
+    const result = await register(input as never)
+
+    expect(result).toEqual({ ok: false, error: expect.stringMatching(message) })
+    expect(supabase.auth.signUp).not.toHaveBeenCalled()
+  })
+
+  it("rejects an email that is already used (confirmation off)", async () => {
+    supabase.auth.signUp.mockResolvedValue({
+      data: { user: null, session: null },
+      error: { code: "user_already_exists", message: "User already registered" },
+    })
+
+    expect(await register(valid)).toEqual({
+      ok: false,
+      error: "An account with this email already exists.",
+    })
+  })
+
+  it("rejects an email that is already used (confirmation on)", async () => {
+    supabase.auth.signUp.mockResolvedValue({
+      data: { user: { identities: [] }, session: null },
+      error: null,
+    })
+
+    expect(await register(valid)).toEqual({
+      ok: false,
+      error: "An account with this email already exists.",
+    })
+  })
+
+  it("passes on other sign-up errors", async () => {
+    supabase.auth.signUp.mockResolvedValue({
+      data: { user: null, session: null },
+      error: { code: "weak_password", message: "Password is too weak" },
+    })
+
+    expect(await register(valid)).toEqual({ ok: false, error: "Password is too weak" })
+  })
+})
+
+describe("logIn", () => {
+  it("logs in with the lower-case email", async () => {
+    supabase.auth.signInWithPassword.mockResolvedValue({ error: null })
+
+    const result = await logIn({ email: "Bob@Example.com", password: "pw" })
+
+    expect(supabase.auth.signInWithPassword).toHaveBeenCalledWith({
+      email: "bob@example.com",
+      password: "pw",
+    })
+    expect(result).toEqual({ ok: true, data: null })
+  })
+
+  it.each([{ email: "", password: "pw" }, { email: "a@b.c", password: 1 }, undefined])(
+    "asks for both fields %#",
+    async (input) => {
+      expect(await logIn(input as never)).toEqual({
+        ok: false,
+        error: "Enter your email and password.",
+      })
+    }
+  )
+
+  it("gives one message for a wrong email or password", async () => {
+    supabase.auth.signInWithPassword.mockResolvedValue({
+      error: { code: "invalid_credentials", message: "Invalid login credentials" },
+    })
+
+    expect(await logIn({ email: "a@b.c", password: "pw" })).toEqual({
+      ok: false,
+      error: "Wrong email or password.",
+    })
+  })
+
+  it("asks to confirm the email when that is the problem", async () => {
+    supabase.auth.signInWithPassword.mockResolvedValue({
+      error: { code: "email_not_confirmed", message: "Email not confirmed" },
+    })
+
+    expect(await logIn({ email: "a@b.c", password: "pw" })).toEqual({
+      ok: false,
+      error: "Confirm your email address before logging in.",
+    })
+  })
+})
+
+describe("logOut", () => {
+  it("signs out", async () => {
+    expect(await logOut()).toEqual({ ok: true, data: null })
+    expect(supabase.auth.signOut).toHaveBeenCalled()
+  })
+
+  it("reports a sign-out error", async () => {
+    supabase.auth.signOut.mockResolvedValue({ error: { message: "network" } } as never)
+
+    expect(await logOut()).toEqual({ ok: false, error: "network" })
+  })
+})
+
+describe("deleteAccount", () => {
+  it("deletes the account and clears the local session", async () => {
+    expect(await deleteAccount()).toEqual({ ok: true, data: null })
+    expect(supabase.rpc).toHaveBeenCalledWith("delete_account")
+    expect(supabase.auth.signOut).toHaveBeenCalledWith({ scope: "local" })
+  })
+
+  it("asks a visitor to log in", async () => {
+    supabase.rpc.mockResolvedValue({ data: null, error: { code: "42501", message: "Not logged in" } })
+
+    expect(await deleteAccount()).toEqual({ ok: false, error: "You need to log in first." })
+    expect(supabase.auth.signOut).not.toHaveBeenCalled()
+  })
+
+  it("passes on other database errors", async () => {
+    supabase.rpc.mockResolvedValue({ data: null, error: { code: "XX000", message: "boom" } })
+
+    expect(await deleteAccount()).toEqual({ ok: false, error: "boom" })
+  })
+})
+
+describe("getCurrentUser", () => {
+  it("returns null for a visitor", async () => {
+    expect(await getCurrentUser()).toBeNull()
+    expect(supabase.from).not.toHaveBeenCalled()
+  })
+
+  it("returns the logged-in user's name and email", async () => {
+    supabase.auth.getUser.mockResolvedValue({ data: { user: { id: "u1" } }, error: null })
+    const query = fakeQuery({ data: { id: "u1", name: "Alice", email: "alice@example.com" } })
+    supabase.from.mockReturnValueOnce(query)
+
+    expect(await getCurrentUser()).toEqual({ id: "u1", name: "Alice", email: "alice@example.com" })
+    expect(supabase.from).toHaveBeenCalledWith("profiles")
+    expect(query.calls).toContainEqual(["eq", ["id", "u1"]])
+  })
+})

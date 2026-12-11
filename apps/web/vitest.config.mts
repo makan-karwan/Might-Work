@@ -18,8 +18,8 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       include: ["lib", "app/api", "proxy.ts"],
-      // Generated from the database schema; there is no logic to test.
-      exclude: ["lib/supabase/database.types.ts"],
+      // Generated from the database schema, and shared test helpers: there is no app logic.
+      exclude: ["lib/supabase/database.types.ts", "lib/testing/**"],
       thresholds: {
         lines: FULL_COVERAGE,
         functions: FULL_COVERAGE,
