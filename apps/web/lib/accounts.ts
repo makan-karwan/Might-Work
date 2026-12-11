@@ -7,7 +7,9 @@
 import { cleanText, failure, NOT_LOGGED_IN, success, type Result } from "@/lib/result"
 import { createClient } from "@/lib/supabase/server"
 
-export type CurrentUser = { id: string; name: string; email: string }
+// `needsSetup` is true for someone who joined from an invitation email and has not yet chosen
+// their name and password (see finishInvitedSignUp).
+export type CurrentUser = { id: string; name: string; email: string; needsSetup: boolean }
 
 const MIN_PASSWORD_LENGTH = 6
 const MAX_NAME_LENGTH = 100
@@ -101,5 +103,31 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
     .eq("id", user.id)
     .maybeSingle()
 
-  return profile
+  return profile && { ...profile, needsSetup: user.user_metadata?.invited === true }
+}
+
+// For someone who arrived from an invitation email (issue #63): Supabase created their account
+// and logged them in, so they choose their name and password here to finish signing up.
+export async function finishInvitedSignUp(input: { name: string; password: string }): Promise<Result> {
+  const name = cleanText(input?.name)
+  const password = typeof input?.password === "string" ? input.password : ""
+
+  if (!name || name.length > MAX_NAME_LENGTH) {
+    return failure(`Enter your name (up to ${MAX_NAME_LENGTH} characters).`)
+  }
+  if (password.length < MIN_PASSWORD_LENGTH) {
+    return failure(`Your password must be at least ${MIN_PASSWORD_LENGTH} characters.`)
+  }
+
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) return failure(NOT_LOGGED_IN)
+
+  const { error } = await supabase.auth.updateUser({ password, data: { name, invited: false } })
+  if (error) return failure(error.message)
+
+  const { error: profileError } = await supabase.from("profiles").update({ name }).eq("id", user.id)
+  return profileError ? failure(profileError.message) : success(null)
 }

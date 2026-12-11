@@ -459,8 +459,26 @@ export type Database = {
       }
       delete_account: { Args: Record<PropertyKey, never>; Returns: undefined }
       health_check: { Args: Record<PropertyKey, never>; Returns: boolean }
+      invite_to_trip: {
+        Args: { p_email: string; p_trip_id: string }
+        Returns: string
+      }
       is_trip_member: { Args: { target_trip_id: string }; Returns: boolean }
       is_trip_organizer: { Args: { target_trip_id: string }; Returns: boolean }
+      my_invitations: {
+        Args: { p_invitation_id?: string }
+        Returns: {
+          city: string
+          country: string
+          end_date: string
+          id: string
+          invited_by_name: string
+          member_count: number
+          sent_at: string
+          start_date: string
+          trip_id: string
+        }[]
+      }
       shares_trip_with: { Args: { other_user_id: string }; Returns: boolean }
     }
     Enums: {

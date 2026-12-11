@@ -3,7 +3,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { createClient } from "@/lib/supabase/server"
 import { fakeQuery, fakeSupabase, type FakeSupabase } from "@/lib/testing/fake-supabase"
 
-import { deleteAccount, getCurrentUser, logIn, logOut, register } from "./accounts"
+import {
+  deleteAccount,
+  finishInvitedSignUp,
+  getCurrentUser,
+  logIn,
+  logOut,
+  register,
+} from "./accounts"
 
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }))
 
@@ -182,8 +189,97 @@ describe("getCurrentUser", () => {
     const query = fakeQuery({ data: { id: "u1", name: "Alice", email: "alice@example.com" } })
     supabase.from.mockReturnValueOnce(query)
 
-    expect(await getCurrentUser()).toEqual({ id: "u1", name: "Alice", email: "alice@example.com" })
+    expect(await getCurrentUser()).toEqual({
+      id: "u1",
+      name: "Alice",
+      email: "alice@example.com",
+      needsSetup: false,
+    })
     expect(supabase.from).toHaveBeenCalledWith("profiles")
     expect(query.calls).toContainEqual(["eq", ["id", "u1"]])
+  })
+
+  it("says when an invited user still has to choose a name and password", async () => {
+    supabase.auth.getUser.mockResolvedValue({
+      data: { user: { id: "u1", user_metadata: { invited: true } } },
+      error: null,
+    })
+    supabase.from.mockReturnValueOnce(
+      fakeQuery({ data: { id: "u1", name: "sam", email: "sam@example.com" } })
+    )
+
+    expect(await getCurrentUser()).toEqual(expect.objectContaining({ needsSetup: true }))
+  })
+
+  it("returns null when the profile cannot be read", async () => {
+    supabase.auth.getUser.mockResolvedValue({ data: { user: { id: "u1" } }, error: null })
+    supabase.from.mockReturnValueOnce(fakeQuery({ data: null }))
+
+    expect(await getCurrentUser()).toBeNull()
+  })
+})
+
+describe("finishInvitedSignUp", () => {
+  beforeEach(() => {
+    supabase.auth.getUser.mockResolvedValue({ data: { user: { id: "u1" } }, error: null })
+    supabase.auth.updateUser.mockResolvedValue({ error: null })
+  })
+
+  it("sets the password and name", async () => {
+    const profile = fakeQuery({ error: null })
+    supabase.from.mockReturnValueOnce(profile)
+
+    expect(await finishInvitedSignUp({ name: " Sam ", password: "secret1" })).toEqual({
+      ok: true,
+      data: null,
+    })
+    expect(supabase.auth.updateUser).toHaveBeenCalledWith({
+      password: "secret1",
+      data: { name: "Sam", invited: false },
+    })
+    expect(supabase.from).toHaveBeenCalledWith("profiles")
+    expect(profile.calls).toContainEqual(["update", [{ name: "Sam" }]])
+    expect(profile.calls).toContainEqual(["eq", ["id", "u1"]])
+  })
+
+  it.each([
+    [{ name: "", password: "secret1" }, /name/],
+    [{ name: "x".repeat(101), password: "secret1" }, /name/],
+    [{ name: "Sam", password: "123" }, /at least 6/],
+    [{ name: "Sam", password: 123456 }, /at least 6/],
+    [undefined, /name/],
+  ])("rejects invalid input %#", async (input, message) => {
+    expect(await finishInvitedSignUp(input as never)).toEqual({
+      ok: false,
+      error: expect.stringMatching(message),
+    })
+    expect(supabase.auth.updateUser).not.toHaveBeenCalled()
+  })
+
+  it("asks a visitor to log in", async () => {
+    supabase.auth.getUser.mockResolvedValue({ data: { user: null }, error: null })
+
+    expect(await finishInvitedSignUp({ name: "Sam", password: "secret1" })).toEqual({
+      ok: false,
+      error: "You need to log in first.",
+    })
+  })
+
+  it("reports an error saving the password", async () => {
+    supabase.auth.updateUser.mockResolvedValue({ error: { message: "weak password" } })
+
+    expect(await finishInvitedSignUp({ name: "Sam", password: "secret1" })).toEqual({
+      ok: false,
+      error: "weak password",
+    })
+  })
+
+  it("reports an error saving the name", async () => {
+    supabase.from.mockReturnValueOnce(fakeQuery({ error: { message: "denied" } }))
+
+    expect(await finishInvitedSignUp({ name: "Sam", password: "secret1" })).toEqual({
+      ok: false,
+      error: "denied",
+    })
   })
 })

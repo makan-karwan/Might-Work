@@ -15,7 +15,8 @@ select bag_eq(
   $$ select proname::text from pg_proc
      where pronamespace = 'public'::regnamespace and proname <> 'rls_auto_enable' $$,
   array['accept_invitation', 'create_trip', 'delete_account', 'handle_new_user', 'health_check',
-        'is_trip_member', 'is_trip_organizer', 'log_trip_change', 'set_updated_at', 'shares_trip_with'],
+        'invite_to_trip', 'is_trip_member', 'is_trip_organizer', 'log_trip_change', 'my_invitations',
+        'set_updated_at', 'shares_trip_with'],
   'The public schema has exactly the expected functions'
 );
 
@@ -77,7 +78,7 @@ select policies_are('public', 'destinations', array['Logged-in users read destin
 select policies_are('public', 'trips', array['Members read their trips', 'Organizer updates the trip']);
 select policies_are('public', 'trip_members', array['Members see who is on the trip']);
 select policies_are('public', 'invitations',
-  array['Members and invitee read invitations', 'Organizer sends invitations', 'Organizer withdraws invitations']);
+  array['Members and invitee read invitations', 'Organizer withdraws invitations']);
 select policies_are('public', 'itinerary_items',
   array['Members read items', 'Members add items', 'Members edit items', 'Members delete items']);
 select policies_are('public', 'expenses',

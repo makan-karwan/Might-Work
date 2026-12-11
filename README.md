@@ -91,6 +91,20 @@ can only read or change trips they are a member of (NFR-03). Create trips with
 `supabase.rpc("create_trip", ...)` and accept invitations with
 `supabase.rpc("accept_invitation", ...)`; the `trip_overview` view gives each trip's status.
 
+**Invitation emails**
+
+Invitations work through their link (`/invitations/<id>`) without any set-up. To also email people
+who don't have an account yet:
+
+1. Put the secret key in `apps/web/.env.local` as `SUPABASE_SECRET_KEY` (see `.env.example`), and in
+   the hosting provider's environment variables.
+2. In the Supabase dashboard, open Authentication > Emails > Invite user and set the link to
+   `{{ .SiteURL }}/api/auth/confirm?token_hash={{ .TokenHash }}&type=invite&next=/invitations`.
+3. Set Authentication > URL Configuration > Site URL to the app's address.
+
+Supabase's built-in email service only delivers to the project team's addresses. To email anyone
+else, set up custom SMTP (Project Settings > Authentication > SMTP).
+
 ## Tests
 
 Every change must keep all tests passing (see the coding standard).
