@@ -74,6 +74,13 @@ describe("listChangeLog", () => {
     expect(log.calls).toContainEqual(["order", ["created_at", { ascending: false }]])
   })
 
+  it("returns only entries newer than afterId", async () => {
+    const log = memberThen({ data: [] })
+
+    expect(await listChangeLog(TRIP, 41)).toEqual({ ok: true, data: [] })
+    expect(log.calls).toContainEqual(["gt", ["id", 41]])
+  })
+
   it("says Trip not found for a trip the user is not on", async () => {
     supabase.from.mockReturnValueOnce(fakeQuery({ data: null }))
 
