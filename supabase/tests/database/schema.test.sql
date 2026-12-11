@@ -83,7 +83,7 @@ select policies_are('public', 'invitations',
 select policies_are('public', 'itinerary_items',
   array['Members read items', 'Members add items', 'Members edit items', 'Members delete items']);
 select policies_are('public', 'expenses',
-  array['Members read expenses', 'Members record what they paid', 'Payer edits own expense', 'Payer deletes own expense']);
+  array['Members read expenses', 'Members record expenses paid by a member', 'Members remove expenses']);
 select policies_are('public', 'change_log',
   array['Members read the change log']);
 
