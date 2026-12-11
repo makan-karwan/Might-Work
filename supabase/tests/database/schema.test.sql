@@ -15,7 +15,7 @@ select bag_eq(
   $$ select proname::text from pg_proc
      where pronamespace = 'public'::regnamespace and proname <> 'rls_auto_enable' $$,
   array['accept_invitation', 'create_trip', 'delete_account', 'handle_new_user', 'health_check',
-        'is_trip_member', 'is_trip_organizer', 'set_updated_at', 'shares_trip_with'],
+        'is_trip_member', 'is_trip_organizer', 'log_trip_change', 'set_updated_at', 'shares_trip_with'],
   'The public schema has exactly the expected functions'
 );
 
@@ -49,7 +49,7 @@ select is_empty(
 select is_empty(
   $$ select p.proname from pg_proc p
      where p.pronamespace = 'public'::regnamespace
-       and p.proname in ('handle_new_user', 'set_updated_at')
+       and p.proname in ('handle_new_user', 'log_trip_change', 'set_updated_at')
        and has_function_privilege('authenticated', p.oid, 'execute') $$,
   'Logged-in users cannot call the trigger functions directly'
 );
@@ -83,7 +83,7 @@ select policies_are('public', 'itinerary_items',
 select policies_are('public', 'expenses',
   array['Members read expenses', 'Members record what they paid', 'Payer edits own expense', 'Payer deletes own expense']);
 select policies_are('public', 'change_log',
-  array['Members read the change log', 'Members write log entries as themselves']);
+  array['Members read the change log']);
 
 select * from finish();
 rollback;

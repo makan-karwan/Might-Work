@@ -46,6 +46,7 @@ export type Database = {
           id: number
           item_id: string | null
           item_title: string
+          summary: string
           trip_id: string
           user_id: string | null
         }
@@ -56,6 +57,7 @@ export type Database = {
           id?: never
           item_id?: string | null
           item_title: string
+          summary: string
           trip_id: string
           user_id?: string | null
         }
@@ -65,6 +67,7 @@ export type Database = {
           id?: never
           item_id?: string | null
           item_title?: string
+          summary?: string
           trip_id?: string
           user_id?: string | null
         }
