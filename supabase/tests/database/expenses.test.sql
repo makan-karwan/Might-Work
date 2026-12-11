@@ -1,4 +1,4 @@
--- Expenses: members record what they paid (US-17); everyone on the trip can see them (US-18).
+-- Expenses: members record what any member paid (US-17, issue #65); everyone on the trip sees them (US-18).
 begin;
 \ir _setup.psql
 
@@ -17,11 +17,23 @@ select results_eq(
   $$ values ('00000000-0000-0000-0000-00000000000b'::uuid, current_date) $$,
   'The payer defaults to the member recording it, and the date to today'
 );
+select lives_ok(
+  $$ insert into public.expenses (id, trip_id, amount, description, paid_by)
+     values ('40000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000001', 10, 'Taxi',
+             '00000000-0000-0000-0000-00000000000a') $$,
+  'A member can record an expense paid by another member'
+);
 select throws_ok(
   $$ insert into public.expenses (trip_id, amount, description, paid_by)
-     values ('10000000-0000-0000-0000-000000000001', 10, 'Taxi', '00000000-0000-0000-0000-00000000000a') $$,
+     values ('10000000-0000-0000-0000-000000000001', 10, 'Taxi', '00000000-0000-0000-0000-00000000000e') $$,
   '42501', null,
-  'A member cannot record an expense as paid by someone else'
+  'The payer must be a member of the trip'
+);
+select throws_ok(
+  $$ insert into public.expenses (trip_id, amount, description, paid_by)
+     values ('10000000-0000-0000-0000-000000000001', 10, 'Taxi', '00000000-0000-0000-0000-00000000000c') $$,
+  '42501', null,
+  'Someone only invited cannot be the payer yet'
 );
 select throws_ok(
   $$ insert into public.expenses (trip_id, amount, description) values ('10000000-0000-0000-0000-000000000001', 0, 'Free') $$,
@@ -47,7 +59,8 @@ select throws_ok(
 -- Viewing
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000a', 'alice@example.com');
 select results_eq(
-  'select description from public.expenses', array['Dinner'], 'Other members see the expense'
+  'select description from public.expenses order by description', array['Dinner', 'Taxi'],
+  'Other members see the expenses'
 );
 
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000e', 'eve@example.com');
@@ -61,35 +74,33 @@ select throws_ok(
 select pg_temp.act_as(null);
 select throws_ok('select * from public.expenses', '42501', null, 'Visitors cannot read expenses');
 
--- Only the payer edits or deletes
-select pg_temp.act_as('00000000-0000-0000-0000-00000000000a', 'alice@example.com');
-update public.expenses set amount = 1;
-delete from public.expenses;
-select results_eq(
-  'select amount from public.expenses', array[60.50::numeric], 'Another member cannot edit or delete someone''s expense'
+-- Expenses are removed, not edited; any member can remove one.
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000b', 'bob@example.com');
+select throws_ok(
+  $$ update public.expenses set amount = 1 $$,
+  '42501', null,
+  'Expenses cannot be edited in place'
 );
 
-select pg_temp.act_as('00000000-0000-0000-0000-00000000000b', 'bob@example.com');
-select lives_ok(
-  $$ update public.expenses set amount = 75 where id = '40000000-0000-0000-0000-000000000001' $$,
-  'The payer can edit their expense'
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000e', 'eve@example.com');
+delete from public.expenses;
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000a', 'alice@example.com');
+select results_eq(
+  'select count(*)::int from public.expenses', array[2], 'A stranger cannot remove expenses'
 );
-select results_eq('select amount from public.expenses', array[75::numeric], 'The edit is saved');
-select throws_ok(
-  $$ update public.expenses set paid_by = '00000000-0000-0000-0000-00000000000a' $$,
-  '42501', null,
-  'The payer cannot hand the expense to someone else'
-);
-select throws_ok(
-  $$ update public.expenses set amount = 0 $$,
-  '23514', null,
-  'An edit cannot make the amount zero'
-);
+
 select lives_ok(
   $$ delete from public.expenses where id = '40000000-0000-0000-0000-000000000001' $$,
-  'The payer can delete their expense'
+  'Any member can remove an expense, not only the payer'
 );
-select is_empty('select * from public.expenses', 'The deleted expense is gone');
+select results_eq(
+  'select description from public.expenses', array['Taxi'], 'The removed expense is gone'
+);
+select results_eq(
+  $$ select action, summary from public.change_log order by id desc limit 1 $$,
+  $$ values ('expense_removed'::text, 'removed an expense: Dinner'::text) $$,
+  'Removing an expense is logged'
+);
 
 select * from finish();
 rollback;
