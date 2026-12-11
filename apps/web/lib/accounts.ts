@@ -1,0 +1,105 @@
+"use server"
+
+// User accounts (issue #59): register, log in, log out, delete the account, and who is logged in.
+// Supabase Auth stores the password (hashed) and keeps the session in cookies, so the user stays
+// logged in between pages. The database creates the profile (name, email) on registration.
+
+import { cleanText, failure, NOT_LOGGED_IN, success, type Result } from "@/lib/result"
+import { createClient } from "@/lib/supabase/server"
+
+export type CurrentUser = { id: string; name: string; email: string }
+
+const MIN_PASSWORD_LENGTH = 6
+const MAX_NAME_LENGTH = 100
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const EMAIL_TAKEN = "An account with this email already exists."
+
+// US-01: register with a name, email and password. `needsConfirmation` is true when the project
+// asks new users to confirm their email before they can log in.
+export async function register(input: {
+  name: string
+  email: string
+  password: string
+}): Promise<Result<{ needsConfirmation: boolean }>> {
+  const name = cleanText(input?.name)
+  const email = cleanText(input?.email)?.toLowerCase()
+  const password = typeof input?.password === "string" ? input.password : ""
+
+  if (!name || name.length > MAX_NAME_LENGTH) {
+    return failure(`Enter your name (up to ${MAX_NAME_LENGTH} characters).`)
+  }
+  if (!email || !EMAIL_PATTERN.test(email)) return failure("Enter a valid email address.")
+  if (password.length < MIN_PASSWORD_LENGTH) {
+    return failure(`Your password must be at least ${MIN_PASSWORD_LENGTH} characters.`)
+  }
+
+  const supabase = await createClient()
+  const { data, error } = await supabase.auth.signUp({
+    email,
+    password,
+    options: { data: { name } },
+  })
+
+  if (error) {
+    return failure(error.code === "user_already_exists" ? EMAIL_TAKEN : error.message)
+  }
+  // With email confirmation on, Supabase hides whether the email is used by returning a user with
+  // no identities instead of an error.
+  if (data.user?.identities?.length === 0) return failure(EMAIL_TAKEN)
+
+  return success({ needsConfirmation: data.session === null })
+}
+
+// US-02: log in with email and password.
+export async function logIn(input: { email: string; password: string }): Promise<Result> {
+  const email = cleanText(input?.email)?.toLowerCase()
+  const password = typeof input?.password === "string" ? input.password : ""
+  if (!email || !password) return failure("Enter your email and password.")
+
+  const supabase = await createClient()
+  const { error } = await supabase.auth.signInWithPassword({ email, password })
+  if (error) {
+    return failure(
+      error.code === "email_not_confirmed"
+        ? "Confirm your email address before logging in."
+        : "Wrong email or password."
+    )
+  }
+  return success(null)
+}
+
+// US-02: log out.
+export async function logOut(): Promise<Result> {
+  const supabase = await createClient()
+  const { error } = await supabase.auth.signOut()
+  return error ? failure(error.message) : success(null)
+}
+
+// US-03: delete the account. The database removes the login, the name and email (NFR-04) and the
+// trip memberships; trips and items the user added stay for the other members.
+export async function deleteAccount(): Promise<Result> {
+  const supabase = await createClient()
+  const { error } = await supabase.rpc("delete_account")
+  if (error) return failure(error.code === "42501" ? NOT_LOGGED_IN : error.message)
+
+  // The login no longer exists, so only clear the session cookies in this browser.
+  await supabase.auth.signOut({ scope: "local" })
+  return success(null)
+}
+
+// The logged-in user's name and email (for the header menu), or null when nobody is logged in.
+export async function getCurrentUser(): Promise<CurrentUser | null> {
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) return null
+
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("id, name, email")
+    .eq("id", user.id)
+    .maybeSingle()
+
+  return profile
+}
