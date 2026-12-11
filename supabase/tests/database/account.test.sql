@@ -11,8 +11,6 @@ values ('30000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-0000000
         current_date + 32, '07:00', '11:00');
 insert into public.expenses (id, trip_id, amount, description)
 values ('40000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000001', 20, 'Snacks');
-insert into public.change_log (trip_id, action, item_id, item_title)
-values ('10000000-0000-0000-0000-000000000001', 'add', '30000000-0000-0000-0000-000000000003', 'Hike');
 
 -- Bob deletes his account.
 select lives_ok('select public.delete_account()', 'A logged-in user can delete their account');
@@ -41,7 +39,7 @@ select results_eq(
   'Expenses they paid stay on the trip without their name'
 );
 select results_eq(
-  $$ select item_title, user_id is null from public.change_log $$,
+  $$ select item_title, user_id is null from public.change_log where action = 'item_added' $$,
   $$ values ('Hike'::text, true) $$,
   'Log entries stay without their name'
 );
