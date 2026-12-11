@@ -427,6 +427,7 @@ export type Database = {
           end_date: string | null
           id: string | null
           image_url: string | null
+          item_count: number | null
           member_count: number | null
           organizer_id: string | null
           start_date: string | null

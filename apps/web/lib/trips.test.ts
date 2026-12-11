@@ -1,0 +1,196 @@
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
+import { createClient } from "@/lib/supabase/server"
+import { fakeQuery, fakeSupabase, type FakeSupabase } from "@/lib/testing/fake-supabase"
+
+import { createTrip, getTrip, listMyTrips } from "./trips"
+
+vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }))
+
+const TRIP = "10000000-0000-0000-0000-000000000001"
+let supabase: FakeSupabase
+
+const overviewRow = {
+  id: TRIP,
+  title: null,
+  city: "Istanbul",
+  country: "Türkiye",
+  image_url: null,
+  start_date: "2027-01-10",
+  end_date: "2027-01-15",
+  status: "planning",
+  organizer_id: "u1",
+  member_count: 2,
+  item_count: 3,
+}
+
+const summary = {
+  id: TRIP,
+  title: null,
+  city: "Istanbul",
+  country: "Türkiye",
+  imageUrl: null,
+  startDate: "2027-01-10",
+  endDate: "2027-01-15",
+  status: "planning",
+  organizerId: "u1",
+  memberCount: 2,
+  itemCount: 3,
+}
+
+beforeEach(() => {
+  supabase = fakeSupabase()
+  vi.mocked(createClient).mockResolvedValue(supabase as never)
+})
+
+function logIn() {
+  supabase.auth.getUser.mockResolvedValue({ data: { user: { id: "u1" } }, error: null })
+}
+
+describe("createTrip", () => {
+  const valid = { destinationId: 5, startDate: "2027-01-10", endDate: "2027-01-15" }
+
+  it("creates the trip and returns its id", async () => {
+    supabase.rpc.mockResolvedValue({ data: TRIP, error: null })
+
+    expect(await createTrip({ ...valid, title: "  Family trip " })).toEqual({
+      ok: true,
+      data: { id: TRIP },
+    })
+    expect(supabase.rpc).toHaveBeenCalledWith("create_trip", {
+      p_destination_id: 5,
+      p_start_date: "2027-01-10",
+      p_end_date: "2027-01-15",
+      p_title: "Family trip",
+    })
+  })
+
+  it("sends no title when it is left blank", async () => {
+    supabase.rpc.mockResolvedValue({ data: TRIP, error: null })
+
+    await createTrip(valid)
+
+    expect(supabase.rpc).toHaveBeenCalledWith("create_trip", expect.objectContaining({ p_title: undefined }))
+  })
+
+  it.each([
+    [{ ...valid, destinationId: 0 }, "Choose a destination from the list."],
+    [{ ...valid, destinationId: 1.5 }, "Choose a destination from the list."],
+    [null, "Choose a destination from the list."],
+    [{ ...valid, startDate: "10/01/2027" }, "Choose a start date and an end date."],
+    [{ ...valid, endDate: undefined }, "Choose a start date and an end date."],
+  ])("rejects invalid input %#", async (input, message) => {
+    expect(await createTrip(input as never)).toEqual({ ok: false, error: message })
+    expect(supabase.rpc).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [{ code: "42501", message: "Not logged in" }, "You need to log in first."],
+    [{ code: "23503", message: "fk" }, "Choose a destination from the list."],
+    [
+      { code: "23514", message: "The start date cannot be in the past" },
+      "The start date cannot be in the past",
+    ],
+    [
+      { code: "23514", message: 'new row violates check constraint "trips_title_check"' },
+      "The title can be at most 100 characters.",
+    ],
+    [{ code: "XX000", message: "boom" }, "boom"],
+  ])("explains database error %#", async (error, message) => {
+    supabase.rpc.mockResolvedValue({ data: null, error })
+
+    expect(await createTrip(valid)).toEqual({ ok: false, error: message })
+  })
+})
+
+describe("listMyTrips", () => {
+  it("asks a visitor to log in", async () => {
+    expect(await listMyTrips()).toEqual({ ok: false, error: "You need to log in first." })
+  })
+
+  it("lists the user's trips, soonest first", async () => {
+    logIn()
+    const query = fakeQuery({ data: [overviewRow] })
+    supabase.from.mockReturnValueOnce(query)
+
+    expect(await listMyTrips()).toEqual({ ok: true, data: [summary] })
+    expect(supabase.from).toHaveBeenCalledWith("trip_overview")
+    expect(query.calls).toContainEqual(["order", ["start_date", { ascending: true }]])
+  })
+
+  it("passes on database errors", async () => {
+    logIn()
+    supabase.from.mockReturnValueOnce(fakeQuery({ data: null, error: { message: "timeout" } }))
+
+    expect(await listMyTrips()).toEqual({ ok: false, error: "timeout" })
+  })
+})
+
+describe("getTrip", () => {
+  const memberRows = [
+    {
+      role: "organizer",
+      joined_at: "2026-12-01T00:00:00Z",
+      profile: { id: "u1", name: "Alice", email: "alice@example.com" },
+    },
+  ]
+
+  it("asks a visitor to log in", async () => {
+    expect(await getTrip(TRIP)).toEqual({ ok: false, error: "You need to log in first." })
+  })
+
+  it("says Trip not found for an invalid id", async () => {
+    logIn()
+    expect(await getTrip("nope")).toEqual({ ok: false, error: "Trip not found" })
+  })
+
+  it("returns the trip with its members", async () => {
+    logIn()
+    const members = fakeQuery({ data: memberRows })
+    supabase.from.mockReturnValueOnce(fakeQuery({ data: overviewRow })).mockReturnValueOnce(members)
+
+    expect(await getTrip(TRIP)).toEqual({
+      ok: true,
+      data: {
+        ...summary,
+        members: [
+          {
+            id: "u1",
+            name: "Alice",
+            email: "alice@example.com",
+            role: "organizer",
+            joinedAt: "2026-12-01T00:00:00Z",
+          },
+        ],
+      },
+    })
+    expect(members.calls).toContainEqual(["eq", ["trip_id", TRIP]])
+  })
+
+  it("says Trip not found when the user is not on the trip", async () => {
+    logIn()
+    supabase.from
+      .mockReturnValueOnce(fakeQuery({ data: null }))
+      .mockReturnValueOnce(fakeQuery({ data: [] }))
+
+    expect(await getTrip(TRIP)).toEqual({ ok: false, error: "Trip not found" })
+  })
+
+  it("passes on an error reading the trip", async () => {
+    logIn()
+    supabase.from
+      .mockReturnValueOnce(fakeQuery({ error: { message: "trip failed" } }))
+      .mockReturnValueOnce(fakeQuery({ data: [] }))
+
+    expect(await getTrip(TRIP)).toEqual({ ok: false, error: "trip failed" })
+  })
+
+  it("passes on an error reading the members", async () => {
+    logIn()
+    supabase.from
+      .mockReturnValueOnce(fakeQuery({ data: overviewRow }))
+      .mockReturnValueOnce(fakeQuery({ error: { message: "members failed" } }))
+
+    expect(await getTrip(TRIP)).toEqual({ ok: false, error: "members failed" })
+  })
+})

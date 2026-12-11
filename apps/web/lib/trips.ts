@@ -1,0 +1,160 @@
+"use server"
+
+// Create trips and list my trips (issue #61, US-05, US-08).
+
+import { cleanText, failure, NOT_LOGGED_IN, success, type Result } from "@/lib/result"
+import { createClient } from "@/lib/supabase/server"
+import { getUserId, isId, TRIP_NOT_FOUND } from "@/lib/trip-access"
+
+export type TripStatus = "draft" | "inviting" | "planning" | "ongoing" | "completed"
+
+export type TripSummary = {
+  id: string
+  title: string | null
+  city: string
+  country: string
+  imageUrl: string | null
+  startDate: string
+  endDate: string
+  status: TripStatus
+  organizerId: string | null
+  memberCount: number
+  itemCount: number
+}
+
+export type TripMember = {
+  id: string
+  name: string
+  email: string
+  role: "organizer" | "member"
+  joinedAt: string
+}
+
+export type TripDetails = TripSummary & { members: TripMember[] }
+
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
+const OVERVIEW_COLUMNS =
+  "id, title, city, country, image_url, start_date, end_date, status, organizer_id, member_count, item_count"
+
+// US-05: create a trip to a destination picked from the city search (see searchCities).
+// The creator becomes the organizer and first member. Returns the new trip's id.
+export async function createTrip(input: {
+  destinationId: number
+  startDate: string
+  endDate: string
+  title?: string
+}): Promise<Result<{ id: string }>> {
+  const destinationId = input?.destinationId
+  if (!Number.isInteger(destinationId) || destinationId <= 0) {
+    return failure("Choose a destination from the list.")
+  }
+  if (!DATE_PATTERN.test(String(input.startDate)) || !DATE_PATTERN.test(String(input.endDate))) {
+    return failure("Choose a start date and an end date.")
+  }
+
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc("create_trip", {
+    p_destination_id: destinationId,
+    p_start_date: input.startDate,
+    p_end_date: input.endDate,
+    p_title: cleanText(input.title) ?? undefined,
+  })
+
+  if (error) {
+    switch (error.code) {
+      case "42501":
+        return failure(NOT_LOGGED_IN)
+      case "23503":
+        return failure("Choose a destination from the list.")
+      case "23514":
+        // Our own messages about the dates, or the 100-character title limit.
+        return failure(
+          error.message.startsWith("The ") ? error.message : "The title can be at most 100 characters."
+        )
+      default:
+        return failure(error.message)
+    }
+  }
+  return success({ id: data })
+}
+
+// US-08: every trip the logged-in user belongs to, soonest first.
+export async function listMyTrips(): Promise<Result<TripSummary[]>> {
+  const supabase = await createClient()
+  if (!(await getUserId(supabase))) return failure(NOT_LOGGED_IN)
+
+  const { data, error } = await supabase
+    .from("trip_overview")
+    .select(OVERVIEW_COLUMNS)
+    .order("start_date", { ascending: true })
+
+  if (error) return failure(error.message)
+  return success(data.map(toSummary))
+}
+
+// One trip with its members (name and email of each). "Trip not found" if the user is not on it.
+export async function getTrip(tripId: string): Promise<Result<TripDetails>> {
+  const supabase = await createClient()
+  if (!(await getUserId(supabase))) return failure(NOT_LOGGED_IN)
+  if (!isId(tripId)) return failure(TRIP_NOT_FOUND)
+
+  const [trip, members] = await Promise.all([
+    supabase.from("trip_overview").select(OVERVIEW_COLUMNS).eq("id", tripId).maybeSingle(),
+    supabase
+      .from("trip_members")
+      .select("role, joined_at, profile:profiles(id, name, email)")
+      .eq("trip_id", tripId)
+      .order("joined_at", { ascending: true }),
+  ])
+
+  if (trip.error) return failure(trip.error.message)
+  if (members.error) return failure(members.error.message)
+  if (!trip.data) return failure(TRIP_NOT_FOUND)
+
+  return success({ ...toSummary(trip.data), members: members.data.map(toMember) })
+}
+
+type OverviewRow = {
+  id: string | null
+  title: string | null
+  city: string | null
+  country: string | null
+  image_url: string | null
+  start_date: string | null
+  end_date: string | null
+  status: string | null
+  organizer_id: string | null
+  member_count: number | null
+  item_count: number | null
+}
+
+// The view's columns are all nullable in the generated types, but never null in practice.
+function toSummary(row: OverviewRow): TripSummary {
+  return {
+    id: row.id!,
+    title: row.title,
+    city: row.city!,
+    country: row.country!,
+    imageUrl: row.image_url,
+    startDate: row.start_date!,
+    endDate: row.end_date!,
+    status: row.status as TripStatus,
+    organizerId: row.organizer_id,
+    memberCount: Number(row.member_count),
+    itemCount: Number(row.item_count),
+  }
+}
+
+type MemberRow = {
+  role: string
+  joined_at: string
+  profile: { id: string; name: string; email: string }
+}
+
+function toMember(row: MemberRow): TripMember {
+  return {
+    ...row.profile,
+    role: row.role as TripMember["role"],
+    joinedAt: row.joined_at,
+  }
+}

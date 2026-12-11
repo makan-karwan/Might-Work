@@ -3,7 +3,7 @@
 begin;
 \ir _setup.psql
 
-select plan(14);
+select plan(15);
 
 -- Draft -> Inviting on a new trip
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000e', 'eve@example.com');
@@ -61,7 +61,7 @@ select results_eq('select status from public.trip_overview', array['planning'], 
 -- Date states take priority over membership states (the Upcoming superstate exit).
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000e', 'eve@example.com');
 select set_config('test.solo_trip', public.create_trip(
-  (select id from public.destinations where city = 'Test City'), current_date - 1, current_date + 1)::text, true);
+  (select id from public.destinations where city = 'Test City'), current_date, current_date + 1)::text, true);
 select results_eq(
   $$ select status from public.trip_overview where id = current_setting('test.solo_trip')::uuid $$,
   array['ongoing'],
@@ -76,6 +76,18 @@ select results_eq(
   array['completed'],
   'A trip with only the organizer still becomes Completed when it ends'
 );
+
+-- Item count for the My trips cards.
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000b', 'bob@example.com');
+insert into public.itinerary_items (trip_id, kind, title, item_date, start_time, end_time)
+values ('10000000-0000-0000-0000-000000000001', 'activity', 'Walk', current_date + 1, '09:00', '10:00'),
+       ('10000000-0000-0000-0000-000000000001', 'activity', 'Lunch', current_date + 1, '12:00', '13:00');
+select results_eq(
+  $$ select item_count from public.trip_overview where id = '10000000-0000-0000-0000-000000000001' $$,
+  array[2::bigint],
+  'The overview counts the trip''s itinerary items'
+);
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000e', 'eve@example.com');
 
 -- Visibility
 select results_eq(
