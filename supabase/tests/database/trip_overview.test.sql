@@ -15,7 +15,7 @@ select results_eq(
   $$ values ('draft'::text, 1::bigint) $$,
   'A new trip with only the organizer is Draft'
 );
-insert into public.invitations (trip_id, email) values (current_setting('test.eve_trip')::uuid, 'zed@example.com');
+select public.invite_to_trip(current_setting('test.eve_trip')::uuid, 'zed@example.com');
 select results_eq(
   'select status from public.trip_overview', array['inviting'], 'After an invitation is sent it is Inviting'
 );
