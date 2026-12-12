@@ -1,8 +1,7 @@
-
 "use client"
 
-import { useState, type FormEvent } from "react"
-import { useRouter } from "next/navigation"
+import { Suspense, useState, type FormEvent } from "react"
+import { useRouter, useSearchParams } from "next/navigation"
 import { logIn, register } from "@/lib/accounts"
 
 import { Button } from "@workspace/ui/components/button"
@@ -20,14 +19,28 @@ import {
   AlertDescription,
 } from "@workspace/ui/components/alert"
 
+const LINK_ERROR = "This link is invalid or has expired."
+
+// useSearchParams needs a Suspense boundary so the rest of the page can still be prerendered.
 export default function AccountsPage() {
+  return (
+    <Suspense>
+      <AccountsForm />
+    </Suspense>
+  )
+}
+
+function AccountsForm() {
   const router = useRouter()
+  const searchParams = useSearchParams()
 
   const [isLogin, setIsLogin] = useState(true)
   const [name, setName] = useState("")
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
-  const [error, setError] = useState("")
+  const [error, setError] = useState(() =>
+    searchParams.get("error") === "link" ? LINK_ERROR : ""
+  )
   const [message, setMessage] = useState("")
   const [isSubmitting, setIsSubmitting] = useState(false)
 
@@ -47,7 +60,7 @@ export default function AccountsPage() {
           return
         }
 
-        router.push("/trips")
+        router.push("/")
         return
       }
 
@@ -65,7 +78,7 @@ export default function AccountsPage() {
         return
       }
 
-      router.push("/trips")
+      router.push("/")
     } catch {
       setError("Something went wrong. Please try again.")
     } finally {
