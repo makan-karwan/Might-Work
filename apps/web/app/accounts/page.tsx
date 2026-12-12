@@ -1,0 +1,196 @@
+"use client"
+
+import { Suspense, useState, type FormEvent } from "react"
+import { useRouter, useSearchParams } from "next/navigation"
+import { logIn, register } from "@/lib/accounts"
+
+import { Button } from "@workspace/ui/components/button"
+import { Input } from "@workspace/ui/components/input"
+import { Label } from "@workspace/ui/components/label"
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@workspace/ui/components/card"
+import {
+  Alert,
+  AlertDescription,
+} from "@workspace/ui/components/alert"
+
+const LINK_ERROR = "This link is invalid or has expired."
+
+// useSearchParams needs a Suspense boundary so the rest of the page can still be prerendered.
+export default function AccountsPage() {
+  return (
+    <Suspense>
+      <AccountsForm />
+    </Suspense>
+  )
+}
+
+function AccountsForm() {
+  const router = useRouter()
+  const searchParams = useSearchParams()
+
+  const [isLogin, setIsLogin] = useState(true)
+  const [name, setName] = useState("")
+  const [email, setEmail] = useState("")
+  const [password, setPassword] = useState("")
+  const [error, setError] = useState(() =>
+    searchParams.get("error") === "link" ? LINK_ERROR : ""
+  )
+  const [message, setMessage] = useState("")
+  const [isSubmitting, setIsSubmitting] = useState(false)
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+
+    setError("")
+    setMessage("")
+    setIsSubmitting(true)
+
+    try {
+      if (isLogin) {
+        const result = await logIn({ email, password })
+
+        if (!result.ok) {
+          setError(result.error)
+          return
+        }
+
+        router.push("/")
+        return
+      }
+
+      const result = await register({ name, email, password })
+
+      if (!result.ok) {
+        setError(result.error)
+        return
+      }
+
+      if (result.data.needsConfirmation) {
+        setMessage(
+          "Registration successful! Please check your email to confirm your account."
+        )
+        return
+      }
+
+      router.push("/")
+    } catch {
+      setError("Something went wrong. Please try again.")
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  function toggleForm() {
+    setIsLogin(!isLogin)
+    setError("")
+    setMessage("")
+    setPassword("")
+  }
+
+  return (
+    <main className="flex min-h-svh items-center justify-center bg-muted/40 p-6">
+      <Card className="w-full max-w-md">
+        <CardHeader>
+          <CardTitle className="text-2xl">
+            {isLogin ? "Welcome Back" : "Create Account"}
+          </CardTitle>
+
+          <CardDescription>
+            {isLogin
+              ? "Log in to access your trips."
+              : "Register to start planning your trips."}
+          </CardDescription>
+        </CardHeader>
+
+        <CardContent>
+          <form onSubmit={handleSubmit} className="space-y-4">
+            {!isLogin && (
+              <div className="space-y-2">
+                <Label htmlFor="name">Full Name</Label>
+                <Input
+                  id="name"
+                  type="text"
+                  placeholder="Enter your full name"
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  maxLength={100}
+                  required
+                />
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <Label htmlFor="email">Email Address</Label>
+              <Input
+                id="email"
+                type="email"
+                placeholder="Enter your email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                required
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="password">Password</Label>
+              <Input
+                id="password"
+                type="password"
+                placeholder="Enter your password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                minLength={isLogin ? undefined : 6}
+                required
+              />
+            </div>
+
+            {error && (
+              <Alert variant="destructive">
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
+            )}
+
+            {message && (
+              <Alert>
+                <AlertDescription>{message}</AlertDescription>
+              </Alert>
+            )}
+
+            <Button
+              type="submit"
+              className="w-full"
+              disabled={isSubmitting}
+            >
+              {isSubmitting
+                ? "Please wait..."
+                : isLogin
+                  ? "Log In"
+                  : "Register"}
+            </Button>
+          </form>
+
+          <p className="mt-6 text-center text-sm text-muted-foreground">
+            {isLogin
+              ? "Don't have an account?"
+              : "Already have an account?"}
+
+            <Button
+              type="button"
+              variant="link"
+              className="ml-1"
+              onClick={toggleForm}
+            >
+              {isLogin ? "Sign Up" : "Log In"}
+            </Button>
+          </p>
+        </CardContent>
+      </Card>
+    </main>
+  )
+}
