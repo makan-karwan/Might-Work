@@ -1,0 +1,411 @@
+import { describe, expect, it } from "vitest"
+
+import type { ItineraryItem } from "@/lib/itinerary"
+
+import {
+  EMPTY_DAY_LABEL,
+  MAX_TEXT_LENGTH,
+  MAX_TITLE_LENGTH,
+  compareItineraryItems,
+  createEmptyDraft,
+  draftFromItem,
+  formatDayHeading,
+  formatTimeRange,
+  formatTripDateRange,
+  groupItemsByDay,
+  isSafeHttpUrl,
+  isValidIsoDate,
+  listTripDates,
+  removeItemFromList,
+  upsertItemInList,
+  validateItemDraft,
+  type ItemDraft,
+} from "./itinerary-view"
+
+const TRIP_BOUNDS = { startDate: "2027-01-10", endDate: "2027-01-12" }
+
+function makeItem(overrides: Partial<ItineraryItem> = {}): ItineraryItem {
+  return {
+    id: "30000000-0000-0000-0000-000000000001",
+    tripId: "10000000-0000-0000-0000-000000000001",
+    kind: "activity",
+    title: "Old town walk",
+    date: "2027-01-10",
+    startTime: "10:00",
+    endTime: "12:00",
+    location: "Sultanahmet",
+    note: "Meet outside the station",
+    url: "https://example.com/walk",
+    transportMode: null,
+    from: null,
+    to: null,
+    addedBy: { id: "u1", name: "Alice" },
+    createdAt: "2026-12-11T10:00:00Z",
+    updatedAt: "2026-12-11T10:00:00Z",
+    ...overrides,
+  }
+}
+
+describe("isValidIsoDate", () => {
+  it("accepts real ISO calendar dates and rejects invalid ones", () => {
+    expect(isValidIsoDate("2027-01-10")).toBe(true)
+    expect(isValidIsoDate("2028-02-29")).toBe(true)
+    expect(isValidIsoDate("2027-02-29")).toBe(false)
+    expect(isValidIsoDate("2027-13-01")).toBe(false)
+    expect(isValidIsoDate("not-a-date")).toBe(false)
+  })
+})
+
+describe("listTripDates", () => {
+  it("lists every day between startDate and endDate inclusive", () => {
+    expect(listTripDates("2027-01-10", "2027-01-12")).toEqual([
+      "2027-01-10",
+      "2027-01-11",
+      "2027-01-12",
+    ])
+    expect(listTripDates("2027-01-10", "2027-01-10")).toEqual(["2027-01-10"])
+  })
+
+  it("returns an empty list for invalid or reversed dates", () => {
+    expect(listTripDates("bad", "2027-01-12")).toEqual([])
+    expect(listTripDates("2027-01-10", "bad")).toEqual([])
+    expect(listTripDates("2027-01-12", "2027-01-10")).toEqual([])
+  })
+})
+
+describe("date and time formatting", () => {
+  it("formats day headings and time ranges", () => {
+    expect(formatDayHeading("2027-01-10")).toBe("Sun, 10 Jan 2027")
+    expect(formatTimeRange("09:00", "10:30")).toBe("09:00 – 10:30")
+    expect(EMPTY_DAY_LABEL).toBe("Nothing planned")
+  })
+
+  it("formats single-day, same-month, cross-month and cross-year ranges", () => {
+    expect(formatTripDateRange("2027-01-10", "2027-01-10")).toBe("10 Jan 2027")
+    expect(formatTripDateRange("2027-01-10", "2027-01-15")).toBe(
+      "10–15 Jan 2027"
+    )
+    expect(formatTripDateRange("2026-11-28", "2026-12-03")).toBe(
+      "28 Nov – 3 Dec 2026"
+    )
+    expect(formatTripDateRange("2026-12-28", "2027-01-03")).toBe(
+      "28 Dec 2026 – 3 Jan 2027"
+    )
+  })
+})
+
+describe("compareItineraryItems and groupItemsByDay", () => {
+  it("groups items by day, sorts by start time and keeps empty days", () => {
+    const late = makeItem({
+      id: "i2",
+      date: "2027-01-10",
+      startTime: "14:00",
+      endTime: "16:00",
+      title: "Museum",
+    })
+    const earlyB = makeItem({
+      id: "i3",
+      date: "2027-01-10",
+      startTime: "09:00",
+      endTime: "10:00",
+      title: "Bazaar",
+    })
+    const earlyA = makeItem({
+      id: "i1",
+      date: "2027-01-10",
+      startTime: "09:00",
+      endTime: "10:00",
+      title: "Airport bus",
+    })
+    const earlyShorter = makeItem({
+      id: "i0",
+      date: "2027-01-10",
+      startTime: "09:00",
+      endTime: "09:30",
+      title: "Coffee",
+    })
+    const outsideTrip = makeItem({
+      id: "i4",
+      date: "2027-01-13",
+      startTime: "08:00",
+      endTime: "09:00",
+      title: "Return flight",
+    })
+
+    const days = groupItemsByDay("2027-01-10", "2027-01-12", [
+      late,
+      earlyB,
+      earlyA,
+      earlyShorter,
+      outsideTrip,
+    ])
+
+    expect(
+      days.map((day) => [day.dayNumber, day.date, day.items.length])
+    ).toEqual([
+      [1, "2027-01-10", 4],
+      [2, "2027-01-11", 0],
+      [3, "2027-01-12", 0],
+      [null, "2027-01-13", 1],
+    ])
+    expect(days[0]!.items.map((item) => item.id)).toEqual([
+      "i0",
+      "i1",
+      "i3",
+      "i2",
+    ])
+    expect(compareItineraryItems(earlyA, outsideTrip)).toBeLessThan(0)
+  })
+})
+
+describe("isSafeHttpUrl", () => {
+  it("accepts http and https URLs and rejects unsafe or malformed strings", () => {
+    expect(isSafeHttpUrl("https://example.com/booking")).toBe(true)
+    expect(isSafeHttpUrl("http://example.com")).toBe(true)
+    expect(isSafeHttpUrl("javascript:alert(1)")).toBe(false)
+    expect(isSafeHttpUrl("ftp://example.com/file")).toBe(false)
+    expect(isSafeHttpUrl("not a url")).toBe(false)
+  })
+})
+
+describe("draft helpers", () => {
+  it("builds an empty draft and converts existing items into editable drafts", () => {
+    expect(createEmptyDraft("2027-01-10")).toEqual({
+      kind: "activity",
+      title: "",
+      date: "2027-01-10",
+      startTime: "09:00",
+      endTime: "10:00",
+      location: "",
+      note: "",
+      url: "",
+      transportMode: "flight",
+      from: "",
+      to: "",
+    })
+
+    const sparseItem = makeItem({
+      location: null,
+      note: null,
+      url: null,
+      transportMode: null,
+      from: null,
+      to: null,
+    })
+    expect(draftFromItem(sparseItem)).toMatchObject({
+      location: "",
+      note: "",
+      url: "",
+      transportMode: "flight",
+      from: "",
+      to: "",
+    })
+
+    const transportItem = makeItem({
+      kind: "transport",
+      transportMode: "train",
+      from: "Erbil",
+      to: "Istanbul",
+    })
+    expect(draftFromItem(transportItem)).toMatchObject({
+      kind: "transport",
+      transportMode: "train",
+      from: "Erbil",
+      to: "Istanbul",
+    })
+  })
+})
+
+describe("validateItemDraft", () => {
+  const validActivity: ItemDraft = {
+    kind: "activity",
+    title: " Blue Mosque visit ",
+    date: "2027-01-10",
+    startTime: "10:00",
+    endTime: "12:00",
+    location: " Sultanahmet ",
+    note: " Bring a scarf ",
+    url: "https://example.com/mosque",
+    transportMode: "flight",
+    from: "ignored",
+    to: "ignored",
+  }
+
+  it("validates activity and lodging drafts and omits transport fields", () => {
+    expect(validateItemDraft(validActivity, TRIP_BOUNDS)).toEqual({
+      ok: true,
+      data: {
+        kind: "activity",
+        title: "Blue Mosque visit",
+        date: "2027-01-10",
+        startTime: "10:00",
+        endTime: "12:00",
+        location: "Sultanahmet",
+        note: "Bring a scarf",
+        url: "https://example.com/mosque",
+      },
+    })
+
+    expect(
+      validateItemDraft(
+        {
+          ...validActivity,
+          kind: "lodging",
+          location: "  ",
+          note: "",
+          url: "",
+        },
+        TRIP_BOUNDS
+      )
+    ).toEqual({
+      ok: true,
+      data: {
+        kind: "lodging",
+        title: "Blue Mosque visit",
+        date: "2027-01-10",
+        startTime: "10:00",
+        endTime: "12:00",
+        location: undefined,
+        note: undefined,
+        url: undefined,
+      },
+    })
+  })
+
+  it("validates transport drafts with mode, departure and arrival", () => {
+    expect(
+      validateItemDraft(
+        {
+          ...validActivity,
+          kind: "transport",
+          transportMode: "flight",
+          from: " Erbil ",
+          to: " Istanbul ",
+        },
+        TRIP_BOUNDS
+      )
+    ).toEqual({
+      ok: true,
+      data: {
+        kind: "transport",
+        title: "Blue Mosque visit",
+        date: "2027-01-10",
+        startTime: "10:00",
+        endTime: "12:00",
+        location: "Sultanahmet",
+        note: "Bring a scarf",
+        url: "https://example.com/mosque",
+        transportMode: "flight",
+        from: "Erbil",
+        to: "Istanbul",
+      },
+    })
+  })
+
+  it.each([
+    [
+      { ...validActivity, kind: "party" as never },
+      "Choose transport, lodging or activity.",
+    ],
+    [
+      { ...validActivity, title: "   " },
+      `Enter a title (up to ${MAX_TITLE_LENGTH} characters).`,
+    ],
+    [
+      { ...validActivity, title: "x".repeat(MAX_TITLE_LENGTH + 1) },
+      `Enter a title (up to ${MAX_TITLE_LENGTH} characters).`,
+    ],
+    [{ ...validActivity, date: "2027-02-30" }, "Choose a valid date."],
+    [
+      { ...validActivity, date: "2027-01-09" },
+      "The date must be within the trip dates (2027-01-10 to 2027-01-12).",
+    ],
+    [
+      { ...validActivity, date: "2027-01-13" },
+      "The date must be within the trip dates (2027-01-10 to 2027-01-12).",
+    ],
+    [
+      { ...validActivity, startTime: "bad" },
+      "Choose a start time and an end time.",
+    ],
+    [
+      { ...validActivity, endTime: "24:00" },
+      "Choose a start time and an end time.",
+    ],
+    [
+      { ...validActivity, startTime: "12:00", endTime: "12:00" },
+      "The end time must be after the start time.",
+    ],
+    [
+      { ...validActivity, startTime: "13:00", endTime: "12:00" },
+      "The end time must be after the start time.",
+    ],
+    [
+      { ...validActivity, location: "x".repeat(MAX_TEXT_LENGTH + 1) },
+      "The location is too long.",
+    ],
+    [
+      { ...validActivity, url: "javascript:alert(1)" },
+      "The link must start with http:// or https://.",
+    ],
+    [
+      { ...validActivity, kind: "transport", transportMode: "rocket" as never },
+      "Choose the form of transport.",
+    ],
+    [
+      { ...validActivity, kind: "transport", from: " ", to: "Istanbul" },
+      "Enter where you are leaving from and where you are going.",
+    ],
+    [
+      { ...validActivity, kind: "transport", from: "Erbil", to: " " },
+      "Enter where you are leaving from and where you are going.",
+    ],
+    [
+      {
+        ...validActivity,
+        kind: "transport",
+        from: "x".repeat(MAX_TEXT_LENGTH + 1),
+        to: "Istanbul",
+      },
+      "Enter where you are leaving from and where you are going.",
+    ],
+    [
+      {
+        ...validActivity,
+        kind: "transport",
+        from: "Erbil",
+        to: "x".repeat(MAX_TEXT_LENGTH + 1),
+      },
+      "Enter where you are leaving from and where you are going.",
+    ],
+  ])("rejects invalid draft %#", (draft, expectedError) => {
+    expect(validateItemDraft(draft as ItemDraft, TRIP_BOUNDS)).toEqual({
+      ok: false,
+      error: expectedError,
+    })
+  })
+})
+
+describe("list mutation helpers", () => {
+  it("upserts items in chronological order and removes deleted items", () => {
+    const first = makeItem({ id: "i1", startTime: "11:00", endTime: "12:00" })
+    const second = makeItem({ id: "i2", startTime: "09:00", endTime: "10:00" })
+
+    const added = upsertItemInList([first], second)
+    expect(added.map((item) => item.id)).toEqual(["i2", "i1"])
+
+    const updatedFirst = makeItem({
+      id: "i1",
+      startTime: "08:00",
+      endTime: "08:30",
+      title: "Updated",
+    })
+    const replaced = upsertItemInList(added, updatedFirst)
+    expect(replaced.map((item) => item.id)).toEqual(["i1", "i2"])
+    expect(replaced[0]!.title).toBe("Updated")
+
+    expect(removeItemFromList(replaced, "i1").map((item) => item.id)).toEqual([
+      "i2",
+    ])
+  })
+})
