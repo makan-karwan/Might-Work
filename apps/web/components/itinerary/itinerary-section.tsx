@@ -1,10 +1,10 @@
 "use client"
 
-// Self-contained shared itinerary section (T4, issue #22: US-09, US-10, US-11, US-12, US-14).
-// Works both on /trips/[tripId]/itinerary and inside a future tab on /trips/[tripId].
+// Self-contained shared itinerary section (T4, issue #22 + US-13 overlap alerts).
+// Features departures-board day chapters and a connected chronological timeline of travel artifacts.
 
 import { useRef, useState } from "react"
-import { AlertTriangleIcon, CalendarDaysIcon, PlusIcon } from "lucide-react"
+import { AlertTriangleIcon, PlusIcon } from "lucide-react"
 
 import {
   Alert,
@@ -13,15 +13,9 @@ import {
 } from "@workspace/ui/components/alert"
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@workspace/ui/components/card"
+import { cn } from "@workspace/ui/lib/utils"
 
+import { DESTINATION_FONT } from "@/components/destination-cover"
 import { ItineraryItemCard } from "@/components/itinerary/itinerary-item-card"
 import { ItineraryItemForm } from "@/components/itinerary/itinerary-item-form"
 import type { ItemKind, ItineraryItem } from "@/lib/itinerary"
@@ -32,6 +26,7 @@ import {
   createEmptyDraft,
   draftFromItem,
   findConflictingItemsMap,
+  formatDayNumber,
   groupItemsByDay,
   removeItemFromList,
   upsertItemInList,
@@ -49,6 +44,12 @@ type ActiveForm =
   | { mode: "edit"; itemId: string; draft: ItemDraft; formKey: string }
 
 type KindFilter = "all" | ItemKind
+
+const TIMELINE_DOT_STYLES: Record<ItemKind, string> = {
+  transport: "bg-primary ring-primary/20",
+  lodging: "bg-amber-500 ring-amber-500/20",
+  activity: "bg-emerald-600 ring-emerald-600/20",
+}
 
 // Formats an item count with proper singular/plural wording.
 function formatItemCount(count: number): string {
@@ -121,8 +122,8 @@ export function ItinerarySection({ trip, initialItems }: Props) {
   }
 
   return (
-    <section aria-label="Shared itinerary" className="space-y-6">
-      {/* Toolbar: item total, category filters and primary Add item button. */}
+    <section aria-label="Shared itinerary" className="space-y-8">
+      {/* Toolbar: category filter pills and primary Add item action. */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
         <div className="flex flex-wrap items-center gap-2">
           <Button
@@ -166,7 +167,7 @@ export function ItinerarySection({ trip, initialItems }: Props) {
           <AlertTitle>Scheduling conflicts detected</AlertTitle>
           <AlertDescription className="text-amber-900/90 dark:text-amber-200/90">
             {conflictCount} itinerary items overlap on the same day. Review the
-            highlighted items below to resolve double-booked times.
+            highlighted cards below to resolve double-booked times.
           </AlertDescription>
         </Alert>
       )}
@@ -195,8 +196,8 @@ export function ItinerarySection({ trip, initialItems }: Props) {
         )}
       </div>
 
-      {/* Day-by-day chronological schedule (US-12). */}
-      <div className="space-y-4">
+      {/* Departures-board day chapters with connected vertical timeline (US-12). */}
+      <div className="space-y-8">
         {allDays.map((day) => {
           const visibleItems =
             kindFilter === "all"
@@ -206,91 +207,167 @@ export function ItinerarySection({ trip, initialItems }: Props) {
           const dayHasConflict = day.items.some((item) =>
             conflictsById.has(item.id)
           )
-          const dayPrefix = day.dayNumber ? `Day ${day.dayNumber}` : "Other day"
+          const dayStamp = day.dayNumber ? formatDayNumber(day.dayNumber) : "—"
+          const dayEyebrow = day.dayNumber
+            ? `Day ${day.dayNumber}`
+            : "Other day"
 
           return (
-            <Card key={day.date} size="sm">
-              <CardHeader className="border-b">
-                <CardTitle>
-                  <h2 className="flex flex-wrap items-center gap-2 text-base">
-                    <CalendarDaysIcon
-                      className="size-4 text-primary"
-                      aria-hidden
-                    />
-                    <span>{dayPrefix}</span>
-                    <span className="font-normal text-muted-foreground">
-                      · {day.label}
-                    </span>
-                    {dayHasConflict && (
-                      <Badge
-                        variant="outline"
-                        className="border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300"
-                      >
-                        <AlertTriangleIcon className="size-3" aria-hidden />
-                        Conflict
-                      </Badge>
+            <section
+              key={day.date}
+              aria-label={`${dayEyebrow} ${day.label}`}
+              className="space-y-4"
+            >
+              {/* Swiss editorial day chapter header. */}
+              <div className="flex flex-wrap items-end justify-between gap-4 border-b-2 border-foreground/15 pb-3">
+                <div className="flex items-center gap-4">
+                  <span
+                    className={cn(
+                      DESTINATION_FONT,
+                      "text-4xl leading-none text-foreground/90 tabular-nums sm:text-5xl"
                     )}
-                  </h2>
-                </CardTitle>
-                <CardDescription>
-                  {formatItemCount(day.items.length)}
-                </CardDescription>
+                    aria-hidden
+                  >
+                    {dayStamp}
+                  </span>
+
+                  <div className="h-9 w-px bg-border" aria-hidden />
+
+                  <div className="space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="font-mono text-xs font-semibold tracking-[0.2em] text-primary uppercase">
+                        {dayEyebrow}
+                      </h2>
+                      <span className="font-mono text-[11px] text-muted-foreground">
+                        · {formatItemCount(day.items.length)}
+                      </span>
+                      {dayHasConflict && (
+                        <Badge
+                          variant="outline"
+                          className="border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300"
+                        >
+                          <AlertTriangleIcon className="size-3" aria-hidden />
+                          Conflict
+                        </Badge>
+                      )}
+                    </div>
+                    <p className="text-base font-medium text-foreground">
+                      {day.label}
+                    </p>
+                  </div>
+                </div>
+
                 {day.dayNumber !== null && (
-                  <CardAction>
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    onClick={() => openAddForm(day.date)}
+                  >
+                    <PlusIcon className="size-3" aria-hidden />
+                    Add to Day {day.dayNumber}
+                  </Button>
+                )}
+              </div>
+
+              {/* Chronological timeline of travel artifact cards. */}
+              {visibleItems.length > 0 ? (
+                <ol className="relative space-y-4 md:space-y-5">
+                  {visibleItems.map((item, index) => {
+                    const isLast = index === visibleItems.length - 1
+                    const clashes = conflictsById.get(item.id)
+                    const itemHasConflict = Boolean(clashes?.length)
+
+                    return (
+                      <li
+                        key={item.id}
+                        className="relative md:grid md:grid-cols-[5.5rem_minmax(0,1fr)] md:gap-4"
+                      >
+                        {/* Desktop time rail and connecting spine. */}
+                        <div className="relative hidden flex-col items-end pe-5 pt-4 md:flex">
+                          <span className="font-mono text-xs font-semibold text-foreground tabular-nums">
+                            {item.startTime}
+                          </span>
+                          <span className="font-mono text-[10px] text-muted-foreground tabular-nums">
+                            {item.endTime}
+                          </span>
+
+                          {/* Vertical connecting line along the right edge of the time rail. */}
+                          {!isLast && (
+                            <span
+                              aria-hidden
+                              className={cn(
+                                "absolute top-8 -bottom-5 right-1 w-px",
+                                itemHasConflict
+                                  ? "bg-amber-500/60"
+                                  : "bg-border"
+                              )}
+                            />
+                          )}
+
+                          {/* Category-colored timeline node dot. */}
+                          <span
+                            aria-hidden
+                            className={cn(
+                              "absolute top-5 right-0 size-2.5 rounded-full ring-4",
+                              itemHasConflict
+                                ? "bg-amber-500 ring-amber-500/25"
+                                : TIMELINE_DOT_STYLES[item.kind]
+                            )}
+                          />
+                        </div>
+
+                        <div className="min-w-0">
+                          <ItineraryItemCard
+                            item={item}
+                            stopIndex={index + 1}
+                            overlappingItems={clashes}
+                            isEditing={
+                              activeForm?.mode === "edit" &&
+                              activeForm.itemId === item.id
+                            }
+                            onEdit={openEditForm}
+                            onDeleted={handleDeleted}
+                          />
+                        </div>
+                      </li>
+                    )
+                  })}
+                </ol>
+              ) : hasAnyItems ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 border border-dashed border-border bg-muted/20 px-4 py-4 text-sm text-muted-foreground">
+                  <p>
+                    No {ITEM_KIND_LABELS[kindFilter as ItemKind].toLowerCase()}{" "}
+                    items on this day.
+                  </p>
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="link"
+                    onClick={() => setKindFilter("all")}
+                  >
+                    Show all
+                  </Button>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center justify-between gap-3 border border-dashed border-border bg-muted/15 px-5 py-6">
+                  <p className="font-mono text-xs tracking-wider text-muted-foreground uppercase">
+                    {EMPTY_DAY_LABEL}
+                  </p>
+                  {day.dayNumber !== null && (
                     <Button
                       type="button"
                       size="xs"
-                      variant="outline"
+                      variant="ghost"
                       onClick={() => openAddForm(day.date)}
                     >
                       <PlusIcon className="size-3" aria-hidden />
-                      Add to Day {day.dayNumber}
+                      Plan Day {day.dayNumber}
                     </Button>
-                  </CardAction>
-                )}
-              </CardHeader>
-
-              <CardContent>
-                {visibleItems.length > 0 ? (
-                  <ul className="space-y-3">
-                    {visibleItems.map((item) => (
-                      <li key={item.id}>
-                        <ItineraryItemCard
-                          item={item}
-                          overlappingItems={conflictsById.get(item.id)}
-                          isEditing={
-                            activeForm?.mode === "edit" &&
-                            activeForm.itemId === item.id
-                          }
-                          onEdit={openEditForm}
-                          onDeleted={handleDeleted}
-                        />
-                      </li>
-                    ))}
-                  </ul>
-                ) : hasAnyItems ? (
-                  <div className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm text-muted-foreground">
-                    <p>
-                      No{" "}
-                      {ITEM_KIND_LABELS[kindFilter as ItemKind].toLowerCase()}{" "}
-                      items on this day.
-                    </p>
-                    <Button
-                      type="button"
-                      size="xs"
-                      variant="link"
-                      onClick={() => setKindFilter("all")}
-                    >
-                      Show all
-                    </Button>
-                  </div>
-                ) : (
-                  <p className="py-2 text-sm text-muted-foreground">
-                    {EMPTY_DAY_LABEL}
-                  </p>
-                )}
-              </CardContent>
-            </Card>
+                  )}
+                </div>
+              )}
+            </section>
           )
         })}
       </div>

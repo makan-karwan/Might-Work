@@ -12,6 +12,8 @@ import {
   findConflictingItemsMap,
   findOverlappingItems,
   formatDayHeading,
+  formatDayNumber,
+  formatDuration,
   formatOverlapSummary,
   formatTimeRange,
   formatTripDateRange,
@@ -79,9 +81,16 @@ describe("listTripDates", () => {
 })
 
 describe("date and time formatting", () => {
-  it("formats day headings and time ranges", () => {
+  it("formats day headings, day numbers, durations and time ranges", () => {
     expect(formatDayHeading("2027-01-10")).toBe("Sun, 10 Jan 2027")
+    expect(formatDayNumber(1)).toBe("01")
+    expect(formatDayNumber(12)).toBe("12")
     expect(formatTimeRange("09:00", "10:30")).toBe("09:00 – 10:30")
+    expect(formatDuration("09:00", "09:45")).toBe("45m")
+    expect(formatDuration("09:00", "11:00")).toBe("2h")
+    expect(formatDuration("09:00", "11:30")).toBe("2h 30m")
+    expect(formatDuration("12:00", "10:00")).toBe("")
+    expect(formatDuration("bad", "10:00")).toBe("")
     expect(EMPTY_DAY_LABEL).toBe("Nothing planned")
   })
 

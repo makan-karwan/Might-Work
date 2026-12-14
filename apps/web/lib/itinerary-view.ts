@@ -57,6 +57,7 @@ const MINUTES_PER_HOUR = 60
 const TIME_STEP_MINUTES = 15
 const TIME_DIGITS = 2
 const DAY_END_TIME = "23:59"
+const TIME_PART_SEPARATOR = ":"
 
 export type ItineraryDay = {
   dayNumber: number | null
@@ -166,6 +167,33 @@ export function formatTripDateRange(
 // Formats a time slot like "09:00 – 10:30".
 export function formatTimeRange(startTime: string, endTime: string): string {
   return `${startTime} – ${endTime}`
+}
+
+// Parses a valid "HH:MM" time string into minutes since midnight.
+function toMinutes(time: string): number | null {
+  if (!TIME_PATTERN.test(time)) return null
+  const [hours, minutes] = time.split(TIME_PART_SEPARATOR).map(Number)
+  return hours! * MINUTES_PER_HOUR + minutes!
+}
+
+// Formats the duration between startTime and endTime, e.g. "2h 30m", "1h" or "45m".
+export function formatDuration(startTime: string, endTime: string): string {
+  const start = toMinutes(startTime)
+  const end = toMinutes(endTime)
+  if (start === null || end === null || end <= start) return ""
+
+  const totalMinutes = end - start
+  const hours = Math.floor(totalMinutes / MINUTES_PER_HOUR)
+  const minutes = totalMinutes % MINUTES_PER_HOUR
+
+  if (hours === 0) return `${minutes}m`
+  if (minutes === 0) return `${hours}h`
+  return `${hours}h ${minutes}m`
+}
+
+// Formats a 1-based day index as a two-digit departures-board stamp ("01", "02", "12").
+export function formatDayNumber(dayNumber: number): string {
+  return String(dayNumber).padStart(TIME_DIGITS, "0")
 }
 
 // Builds sorted HH:MM dropdown options in 15-minute steps, keeping any extra valid times.
