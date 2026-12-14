@@ -3,10 +3,23 @@
 // Form for adding (US-09) and editing (US-10) itinerary items, including notes and links (US-14).
 
 import { useState, type FormEvent } from "react"
-import { BedDoubleIcon, CompassIcon, PlaneIcon, XIcon } from "lucide-react"
+import {
+  AlertTriangleIcon,
+  BedDoubleIcon,
+  CalendarIcon,
+  ClockIcon,
+  CompassIcon,
+  PlaneIcon,
+  XIcon,
+} from "lucide-react"
 
-import { Alert, AlertDescription } from "@workspace/ui/components/alert"
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+} from "@workspace/ui/components/alert"
 import { Button } from "@workspace/ui/components/button"
+import { Calendar } from "@workspace/ui/components/calendar"
 import {
   Card,
   CardAction,
@@ -17,8 +30,23 @@ import {
 } from "@workspace/ui/components/card"
 import { Input } from "@workspace/ui/components/input"
 import { Label } from "@workspace/ui/components/label"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@workspace/ui/components/popover"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@workspace/ui/components/select"
+import { Textarea } from "@workspace/ui/components/textarea"
 import { cn } from "@workspace/ui/lib/utils"
 
+import { PICKER_TRIGGER } from "@/components/trips/picker-trigger"
+import { formatLongDate, isoToLocalDate, localDateToIso } from "@/lib/dates"
 import {
   addItem,
   updateItem,
@@ -33,6 +61,9 @@ import {
   MAX_TITLE_LENGTH,
   TRANSPORT_MODE_LABELS,
   TRANSPORT_MODES,
+  findOverlappingItems,
+  formatOverlapSummary,
+  listTimeOptions,
   validateItemDraft,
   type ItemDraft,
   type TripDateBounds,
@@ -41,6 +72,7 @@ import {
 type Props = {
   tripId: string
   bounds: TripDateBounds
+  existingItems: readonly ItineraryItem[]
   mode: "add" | "edit"
   itemId?: string
   initialDraft: ItemDraft
@@ -64,16 +96,15 @@ const SAVE_FALLBACK_ERROR = "Could not save the item. Please try again."
 
 // Renders the matching icon for each itinerary item category.
 function KindIcon({ kind }: { kind: ItemKind }) {
-  if (kind === "transport")
-    return <PlaneIcon className="size-3.5" aria-hidden />
-  if (kind === "lodging")
-    return <BedDoubleIcon className="size-3.5" aria-hidden />
+  if (kind === "transport") return <PlaneIcon className="size-3.5" aria-hidden />
+  if (kind === "lodging") return <BedDoubleIcon className="size-3.5" aria-hidden />
   return <CompassIcon className="size-3.5" aria-hidden />
 }
 
 export function ItineraryItemForm({
   tripId,
   bounds,
+  existingItems,
   mode,
   itemId,
   initialDraft,
@@ -81,22 +112,43 @@ export function ItineraryItemForm({
   onCancel,
 }: Props) {
   const [draft, setDraft] = useState<ItemDraft>(initialDraft)
+  const [dateOpen, setDateOpen] = useState(false)
+  const [conflictAcknowledged, setConflictAcknowledged] = useState(false)
   const [error, setError] = useState("")
   const [isSubmitting, setIsSubmitting] = useState(false)
 
-  // Updates a single draft field and clears any stale validation error.
+  const selectedDate = isoToLocalDate(draft.date)
+  const startBound = isoToLocalDate(bounds.startDate)
+  const endBound = isoToLocalDate(bounds.endDate)
+  const timeOptions = listTimeOptions([draft.startTime, draft.endTime])
+  const overlappingItems = findOverlappingItems(
+    { date: draft.date, startTime: draft.startTime, endTime: draft.endTime },
+    existingItems,
+    mode === "edit" ? itemId : undefined
+  )
+  const hasConflict = overlappingItems.length > 0
+
+  // Updates a single draft field and resets stale errors or conflict confirmation when schedule changes.
   function updateField<K extends keyof ItemDraft>(key: K, value: ItemDraft[K]) {
     setDraft((current) => ({ ...current, [key]: value }))
     if (error) setError("")
+    if (key === "date" || key === "startTime" || key === "endTime") {
+      setConflictAcknowledged(false)
+    }
   }
 
-  // Validates the draft locally, then calls addItem or updateItem on the server.
+  // Validates the draft locally, warns on overlaps before saving, then calls addItem or updateItem.
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
     const checked = validateItemDraft(draft, bounds)
     if (!checked.ok) {
       setError(checked.error)
+      return
+    }
+
+    if (hasConflict && !conflictAcknowledged) {
+      setConflictAcknowledged(true)
       return
     }
 
@@ -190,41 +242,107 @@ export function ItineraryItemForm({
           </div>
 
           <div className="grid gap-4 sm:grid-cols-3">
+            {/* Radix Popover + Calendar date picker constrained to the trip's dates. */}
             <div className="space-y-2">
               <Label htmlFor="itinerary-date">Date</Label>
-              <Input
-                id="itinerary-date"
-                type="date"
-                value={draft.date}
-                min={bounds.startDate}
-                max={bounds.endDate}
-                onChange={(event) => updateField("date", event.target.value)}
-                required
-              />
+              <Popover open={dateOpen} onOpenChange={setDateOpen}>
+                <PopoverTrigger asChild>
+                  <Button
+                    id="itinerary-date"
+                    type="button"
+                    variant="outline"
+                    data-empty={!selectedDate}
+                    className={cn(PICKER_TRIGGER, "justify-start")}
+                  >
+                    <CalendarIcon aria-hidden />
+                    <span>
+                      {selectedDate
+                        ? formatLongDate(draft.date)
+                        : "Pick a date"}
+                    </span>
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent align="start" className="w-auto p-0">
+                  <Calendar
+                    mode="single"
+                    required
+                    selected={selectedDate}
+                    defaultMonth={selectedDate ?? startBound}
+                    startMonth={startBound}
+                    endMonth={endBound}
+                    disabled={
+                      startBound && endBound
+                        ? { before: startBound, after: endBound }
+                        : undefined
+                    }
+                    onSelect={(day) => {
+                      updateField("date", localDateToIso(day))
+                      setDateOpen(false)
+                    }}
+                    autoFocus
+                  />
+                </PopoverContent>
+              </Popover>
             </div>
 
+            {/* Radix Select dropdown for start time. */}
             <div className="space-y-2">
               <Label htmlFor="itinerary-start-time">Start time</Label>
-              <Input
-                id="itinerary-start-time"
-                type="time"
+              <Select
                 value={draft.startTime}
-                onChange={(event) =>
-                  updateField("startTime", event.target.value)
-                }
-                required
-              />
+                onValueChange={(value) => updateField("startTime", value)}
+              >
+                <SelectTrigger id="itinerary-start-time" className="w-full">
+                  <span className="inline-flex items-center gap-2 tabular-nums">
+                    <ClockIcon
+                      className="size-3.5 text-muted-foreground"
+                      aria-hidden
+                    />
+                    <SelectValue placeholder="Start time" />
+                  </span>
+                </SelectTrigger>
+                <SelectContent position="popper" className="max-h-64">
+                  {timeOptions.map((time) => (
+                    <SelectItem
+                      key={time}
+                      value={time}
+                      className="tabular-nums"
+                    >
+                      {time}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
+            {/* Radix Select dropdown for end time. */}
             <div className="space-y-2">
               <Label htmlFor="itinerary-end-time">End time</Label>
-              <Input
-                id="itinerary-end-time"
-                type="time"
+              <Select
                 value={draft.endTime}
-                onChange={(event) => updateField("endTime", event.target.value)}
-                required
-              />
+                onValueChange={(value) => updateField("endTime", value)}
+              >
+                <SelectTrigger id="itinerary-end-time" className="w-full">
+                  <span className="inline-flex items-center gap-2 tabular-nums">
+                    <ClockIcon
+                      className="size-3.5 text-muted-foreground"
+                      aria-hidden
+                    />
+                    <SelectValue placeholder="End time" />
+                  </span>
+                </SelectTrigger>
+                <SelectContent position="popper" className="max-h-64">
+                  {timeOptions.map((time) => (
+                    <SelectItem
+                      key={time}
+                      value={time}
+                      className="tabular-nums"
+                    >
+                      {time}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
           </div>
 
@@ -233,25 +351,26 @@ export function ItineraryItemForm({
             <div className="grid gap-4 border border-border bg-muted/30 p-4 sm:grid-cols-3">
               <div className="space-y-2">
                 <Label htmlFor="itinerary-transport-mode">Transport mode</Label>
-                <select
-                  id="itinerary-transport-mode"
+                <Select
                   value={draft.transportMode}
-                  onChange={(event) =>
-                    updateField(
-                      "transportMode",
-                      event.target.value as TransportMode
-                    )
+                  onValueChange={(value) =>
+                    updateField("transportMode", value as TransportMode)
                   }
-                  className={cn(
-                    "h-10 w-full min-w-0 border border-transparent border-b-input bg-transparent px-0 py-1 text-base transition-[color,border-color] outline-none focus-visible:border-b-ring md:text-sm"
-                  )}
                 >
-                  {TRANSPORT_MODES.map((option) => (
-                    <option key={option} value={option} className="bg-card">
-                      {TRANSPORT_MODE_LABELS[option]}
-                    </option>
-                  ))}
-                </select>
+                  <SelectTrigger
+                    id="itinerary-transport-mode"
+                    className="w-full"
+                  >
+                    <SelectValue placeholder="Choose transport" />
+                  </SelectTrigger>
+                  <SelectContent position="popper">
+                    {TRANSPORT_MODES.map((option) => (
+                      <SelectItem key={option} value={option}>
+                        {TRANSPORT_MODE_LABELS[option]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
 
               <div className="space-y-2">
@@ -312,15 +431,27 @@ export function ItineraryItemForm({
 
           <div className="space-y-2">
             <Label htmlFor="itinerary-note">Note</Label>
-            <textarea
+            <Textarea
               id="itinerary-note"
               rows={3}
               value={draft.note}
               onChange={(event) => updateField("note", event.target.value)}
               placeholder="Booking reference, check-out details, or reminders (optional)"
-              className="w-full min-w-0 resize-y border border-border bg-transparent px-3 py-2 text-base transition-[color,border-color] outline-none placeholder:text-muted-foreground focus-visible:border-ring md:text-sm"
             />
           </div>
+
+          {hasConflict && (
+            <Alert className="border-amber-500/40 bg-amber-500/10 text-amber-900 after:bg-amber-500 dark:text-amber-200">
+              <AlertTriangleIcon />
+              <AlertTitle>Scheduling conflict</AlertTitle>
+              <AlertDescription className="text-amber-900/90 dark:text-amber-200/90">
+                Overlaps with {formatOverlapSummary(overlappingItems)}.
+                {conflictAcknowledged
+                  ? " Adjust the time above or click Save anyway to keep both."
+                  : " Adjust the time or confirm to save anyway."}
+              </AlertDescription>
+            </Alert>
+          )}
 
           {error && (
             <Alert variant="destructive">
@@ -340,9 +471,11 @@ export function ItineraryItemForm({
             <Button type="submit" disabled={isSubmitting}>
               {isSubmitting
                 ? "Saving..."
-                : mode === "edit"
-                  ? "Save changes"
-                  : "Add item"}
+                : hasConflict && conflictAcknowledged
+                  ? "Save anyway"
+                  : mode === "edit"
+                    ? "Save changes"
+                    : "Add item"}
             </Button>
           </div>
         </form>

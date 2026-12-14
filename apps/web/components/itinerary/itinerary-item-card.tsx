@@ -2,10 +2,12 @@
 
 // Displays one itinerary item with edit (US-10), confirmed delete (US-11), notes and links (US-14).
 
-import { useState } from "react"
+import { useState, type MouseEvent } from "react"
 import {
+  AlertTriangleIcon,
   ArrowRightIcon,
   BedDoubleIcon,
+  CircleAlertIcon,
   ClockIcon,
   CompassIcon,
   ExternalLinkIcon,
@@ -18,18 +20,32 @@ import {
 } from "lucide-react"
 
 import { Alert, AlertDescription } from "@workspace/ui/components/alert"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@workspace/ui/components/alert-dialog"
+import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 
 import { deleteItem, type ItemKind, type ItineraryItem } from "@/lib/itinerary"
 import {
   ITEM_KIND_LABELS,
   TRANSPORT_MODE_LABELS,
+  formatOverlapSummary,
   formatTimeRange,
   isSafeHttpUrl,
 } from "@/lib/itinerary-view"
 
 type Props = {
   item: ItineraryItem
+  overlappingItems?: readonly ItineraryItem[]
   isEditing: boolean
   onEdit: (item: ItineraryItem) => void
   onDeleted: (item: ItineraryItem) => void
@@ -48,23 +64,24 @@ const DELETE_FALLBACK_ERROR = "Could not delete the item. Please try again."
 // Renders the category icon next to the badge label.
 function KindIcon({ kind }: { kind: ItemKind }) {
   if (kind === "transport") return <PlaneIcon className="size-3" aria-hidden />
-  if (kind === "lodging")
-    return <BedDoubleIcon className="size-3" aria-hidden />
+  if (kind === "lodging") return <BedDoubleIcon className="size-3" aria-hidden />
   return <CompassIcon className="size-3" aria-hidden />
 }
 
 export function ItineraryItemCard({
   item,
+  overlappingItems = [],
   isEditing,
   onEdit,
   onDeleted,
 }: Props) {
-  const [confirmingDelete, setConfirmingDelete] = useState(false)
+  const [confirmOpen, setConfirmOpen] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState("")
 
   // Confirms and deletes the item through the server action (US-11).
-  async function handleConfirmDelete() {
+  async function handleConfirmDelete(event: MouseEvent<HTMLButtonElement>) {
+    event.preventDefault()
     setDeleteError("")
     setIsDeleting(true)
 
@@ -74,6 +91,7 @@ export function ItineraryItemCard({
         setDeleteError(result.error)
         return
       }
+      setConfirmOpen(false)
       onDeleted(item)
     } catch {
       setDeleteError(DELETE_FALLBACK_ERROR)
@@ -83,21 +101,21 @@ export function ItineraryItemCard({
   }
 
   const hasSafeUrl = Boolean(item.url && isSafeHttpUrl(item.url))
+  const hasConflict = overlappingItems.length > 0
   const modeLabel = item.transportMode
     ? TRANSPORT_MODE_LABELS[item.transportMode]
     : null
+  const cardBorder = isEditing
+    ? "border-primary bg-primary/5"
+    : hasConflict
+      ? "border-amber-500/60 bg-amber-500/[0.03]"
+      : "border-border bg-card"
 
   return (
-    <article
-      className={
-        isEditing
-          ? "border border-primary bg-primary/5 p-4 transition-colors"
-          : "border border-border bg-card p-4 transition-colors"
-      }
-    >
+    <article className={`border p-4 transition-colors ${cardBorder}`}>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 flex-1 space-y-2">
-          {/* Time slot and category badge row. */}
+          {/* Time slot, category badge and conflict badge row. */}
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 font-mono text-xs font-medium text-foreground tabular-nums">
               <ClockIcon
@@ -107,18 +125,39 @@ export function ItineraryItemCard({
               {formatTimeRange(item.startTime, item.endTime)}
             </span>
 
-            <span
-              className={`inline-flex items-center gap-1 border px-2 py-0.5 text-[11px] font-semibold tracking-wider uppercase ${KIND_BADGE_STYLES[item.kind]}`}
-            >
+            <Badge variant="outline" className={KIND_BADGE_STYLES[item.kind]}>
               <KindIcon kind={item.kind} />
               {ITEM_KIND_LABELS[item.kind]}
-            </span>
+            </Badge>
+
+            {hasConflict && (
+              <Badge
+                variant="outline"
+                className="border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300"
+              >
+                <AlertTriangleIcon className="size-3" aria-hidden />
+                Overlap
+              </Badge>
+            )}
           </div>
 
           {/* Item title. */}
           <h3 className="text-base font-semibold break-words text-foreground">
             {item.title}
           </h3>
+
+          {/* Scheduling conflict callout naming every overlapping item (US-13). */}
+          {hasConflict && (
+            <p className="flex items-start gap-1.5 text-xs font-medium text-amber-800 dark:text-amber-300">
+              <AlertTriangleIcon
+                className="mt-0.5 size-3.5 shrink-0"
+                aria-hidden
+              />
+              <span className="break-words">
+                Overlaps with {formatOverlapSummary(overlappingItems)}
+              </span>
+            </p>
+          )}
 
           {/* Transport route details when the item is a transport leg. */}
           {item.kind === "transport" && item.from && item.to && (
@@ -177,65 +216,64 @@ export function ItineraryItemCard({
           </div>
         </div>
 
-        {/* Action controls: edit or two-step confirmed delete. */}
+        {/* Action controls: edit and Radix AlertDialog delete confirmation. */}
         <div className="flex shrink-0 flex-wrap items-center gap-2">
-          {confirmingDelete ? (
-            <div className="flex flex-wrap items-center gap-2 border border-destructive/30 bg-destructive/5 px-3 py-1.5">
-              <span className="text-xs font-medium text-destructive">
-                Delete item?
-              </span>
-              <Button
-                type="button"
-                size="xs"
-                variant="outline"
-                disabled={isDeleting}
-                onClick={() => {
-                  setConfirmingDelete(false)
-                  setDeleteError("")
-                }}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="button"
-                size="xs"
-                variant="destructive"
-                disabled={isDeleting}
-                onClick={handleConfirmDelete}
-              >
-                {isDeleting ? "Deleting..." : "Confirm"}
-              </Button>
-            </div>
-          ) : (
-            <>
-              <Button
-                type="button"
-                size="xs"
-                variant="outline"
-                onClick={() => onEdit(item)}
-              >
-                <PencilIcon className="size-3" aria-hidden />
-                Edit
-              </Button>
-              <Button
-                type="button"
-                size="xs"
-                variant="destructive"
-                onClick={() => setConfirmingDelete(true)}
-              >
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            onClick={() => onEdit(item)}
+          >
+            <PencilIcon className="size-3" aria-hidden />
+            Edit
+          </Button>
+
+          <AlertDialog
+            open={confirmOpen}
+            onOpenChange={(nextOpen) => {
+              if (isDeleting) return
+              setConfirmOpen(nextOpen)
+              if (!nextOpen) setDeleteError("")
+            }}
+          >
+            <AlertDialogTrigger asChild>
+              <Button type="button" size="xs" variant="destructive">
                 <Trash2Icon className="size-3" aria-hidden />
                 Delete
               </Button>
-            </>
-          )}
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Delete this item?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  &ldquo;{item.title}&rdquo; will be removed from the shared
+                  itinerary for every member.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+
+              {deleteError && (
+                <Alert variant="destructive">
+                  <CircleAlertIcon />
+                  <AlertDescription>{deleteError}</AlertDescription>
+                </Alert>
+              )}
+
+              <AlertDialogFooter>
+                <AlertDialogCancel disabled={isDeleting}>
+                  Cancel
+                </AlertDialogCancel>
+                <AlertDialogAction
+                  variant="destructive"
+                  disabled={isDeleting}
+                  onClick={handleConfirmDelete}
+                >
+                  {isDeleting ? "Deleting…" : "Delete item"}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         </div>
       </div>
-
-      {deleteError && (
-        <Alert variant="destructive" className="mt-3">
-          <AlertDescription>{deleteError}</AlertDescription>
-        </Alert>
-      )}
     </article>
   )
 }

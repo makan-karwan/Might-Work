@@ -467,6 +467,7 @@ export type Database = {
         Returns: string
       }
       delete_account: { Args: Record<PropertyKey, never>; Returns: undefined }
+      delete_trip: { Args: { p_trip_id: string }; Returns: undefined }
       health_check: { Args: Record<PropertyKey, never>; Returns: boolean }
       invite_to_trip: {
         Args: { p_email: string; p_trip_id: string }
@@ -474,6 +475,7 @@ export type Database = {
       }
       is_trip_member: { Args: { target_trip_id: string }; Returns: boolean }
       is_trip_organizer: { Args: { target_trip_id: string }; Returns: boolean }
+      leave_trip: { Args: { p_trip_id: string }; Returns: undefined }
       my_invitations: {
         Args: { p_invitation_id?: string }
         Returns: {

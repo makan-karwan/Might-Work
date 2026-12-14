@@ -9,14 +9,19 @@ import {
   compareItineraryItems,
   createEmptyDraft,
   draftFromItem,
+  findConflictingItemsMap,
+  findOverlappingItems,
   formatDayHeading,
+  formatOverlapSummary,
   formatTimeRange,
   formatTripDateRange,
   groupItemsByDay,
   isSafeHttpUrl,
   isValidIsoDate,
+  listTimeOptions,
   listTripDates,
   removeItemFromList,
+  slotsOverlap,
   upsertItemInList,
   validateItemDraft,
   type ItemDraft,
@@ -78,6 +83,24 @@ describe("date and time formatting", () => {
     expect(formatDayHeading("2027-01-10")).toBe("Sun, 10 Jan 2027")
     expect(formatTimeRange("09:00", "10:30")).toBe("09:00 – 10:30")
     expect(EMPTY_DAY_LABEL).toBe("Nothing planned")
+  })
+
+  it("lists 15-minute time dropdown options and merges valid custom times", () => {
+    const standard = listTimeOptions()
+    expect(standard[0]).toBe("00:00")
+    expect(standard[1]).toBe("00:15")
+    expect(standard).toContain("12:30")
+    expect(standard[standard.length - 1]).toBe("23:59")
+
+    const withCustom = listTimeOptions(["08:10", "invalid", "09:00"])
+    expect(withCustom).toContain("08:10")
+    expect(withCustom).not.toContain("invalid")
+    expect(withCustom.indexOf("08:10")).toBeGreaterThan(
+      withCustom.indexOf("08:00")
+    )
+    expect(withCustom.indexOf("08:10")).toBeLessThan(
+      withCustom.indexOf("08:15")
+    )
   })
 
   it("formats single-day, same-month, cross-month and cross-year ranges", () => {
@@ -407,5 +430,140 @@ describe("list mutation helpers", () => {
     expect(removeItemFromList(replaced, "i1").map((item) => item.id)).toEqual([
       "i2",
     ])
+  })
+})
+
+describe("overlap detection (US-13)", () => {
+  it("detects same-day overlaps while allowing touching boundaries and different days", () => {
+    const base = { date: "2027-01-10", startTime: "10:00", endTime: "12:00" }
+
+    // Partial, contained and identical overlaps on the same day.
+    expect(
+      slotsOverlap(base, {
+        date: "2027-01-10",
+        startTime: "11:00",
+        endTime: "13:00",
+      })
+    ).toBe(true)
+    expect(
+      slotsOverlap(base, {
+        date: "2027-01-10",
+        startTime: "10:30",
+        endTime: "11:30",
+      })
+    ).toBe(true)
+    expect(slotsOverlap(base, base)).toBe(true)
+
+    // Back-to-back touching slots and different dates do not overlap.
+    expect(
+      slotsOverlap(base, {
+        date: "2027-01-10",
+        startTime: "12:00",
+        endTime: "14:00",
+      })
+    ).toBe(false)
+    expect(
+      slotsOverlap(base, {
+        date: "2027-01-10",
+        startTime: "08:00",
+        endTime: "10:00",
+      })
+    ).toBe(false)
+    expect(
+      slotsOverlap(base, {
+        date: "2027-01-11",
+        startTime: "11:00",
+        endTime: "13:00",
+      })
+    ).toBe(false)
+  })
+
+  it("finds overlapping items sorted by time and ignores excluded or invalid candidates", () => {
+    const morning = makeItem({
+      id: "i1",
+      title: "Museum",
+      date: "2027-01-10",
+      startTime: "10:00",
+      endTime: "12:00",
+    })
+    const touching = makeItem({
+      id: "i2",
+      title: "Lunch",
+      date: "2027-01-10",
+      startTime: "13:00",
+      endTime: "14:00",
+    })
+    const lateOverlap = makeItem({
+      id: "i3",
+      title: "Ferry",
+      date: "2027-01-10",
+      startTime: "11:30",
+      endTime: "14:00",
+    })
+    const items = [lateOverlap, touching, morning]
+
+    const matches = findOverlappingItems(
+      { date: "2027-01-10", startTime: "11:00", endTime: "13:00" },
+      items
+    )
+    expect(matches.map((item) => item.id)).toEqual(["i1", "i3"])
+
+    // Excludes the item currently being edited so it does not clash with itself.
+    expect(
+      findOverlappingItems(
+        { date: "2027-01-10", startTime: "10:00", endTime: "12:00" },
+        items,
+        "i1"
+      ).map((item) => item.id)
+    ).toEqual(["i3"])
+
+    // Returns no clashes when the candidate date or time slot is not valid yet.
+    expect(
+      findOverlappingItems(
+        { date: "invalid", startTime: "10:00", endTime: "12:00" },
+        items
+      )
+    ).toEqual([])
+    expect(
+      findOverlappingItems(
+        { date: "2027-01-10", startTime: "bad", endTime: "12:00" },
+        items
+      )
+    ).toEqual([])
+    expect(
+      findOverlappingItems(
+        { date: "2027-01-10", startTime: "12:00", endTime: "10:00" },
+        items
+      )
+    ).toEqual([])
+  })
+
+  it("maps every conflicting item to its clashes and formats readable summaries", () => {
+    const a = makeItem({
+      id: "a",
+      title: "Museum",
+      startTime: "10:00",
+      endTime: "12:00",
+    })
+    const b = makeItem({
+      id: "b",
+      title: "Walking tour",
+      startTime: "11:00",
+      endTime: "13:00",
+    })
+    const c = makeItem({
+      id: "c",
+      title: "Dinner",
+      startTime: "18:00",
+      endTime: "20:00",
+    })
+
+    const map = findConflictingItemsMap([a, b, c])
+    expect(map.get("a")?.map((item) => item.id)).toEqual(["b"])
+    expect(map.get("b")?.map((item) => item.id)).toEqual(["a"])
+    expect(map.has("c")).toBe(false)
+    expect(formatOverlapSummary([a, b])).toBe(
+      '"Museum" (10:00 – 12:00), "Walking tour" (11:00 – 13:00)'
+    )
   })
 })

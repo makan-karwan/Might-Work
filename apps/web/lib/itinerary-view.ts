@@ -52,6 +52,11 @@ const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/
 const DEFAULT_START_TIME = "09:00"
 const DEFAULT_END_TIME = "10:00"
 const FIRST_DAY_NUMBER = 1
+const HOURS_PER_DAY = 24
+const MINUTES_PER_HOUR = 60
+const TIME_STEP_MINUTES = 15
+const TIME_DIGITS = 2
+const DAY_END_TIME = "23:59"
 
 export type ItineraryDay = {
   dayNumber: number | null
@@ -77,6 +82,12 @@ export type ItemDraft = {
 export type TripDateBounds = {
   startDate: string
   endDate: string
+}
+
+export type TimeSlot = {
+  date: string
+  startTime: string
+  endTime: string
 }
 
 // Reads "YYYY-MM-DD" as a UTC calendar date so formatting stays identical across time zones.
@@ -155,6 +166,26 @@ export function formatTripDateRange(
 // Formats a time slot like "09:00 – 10:30".
 export function formatTimeRange(startTime: string, endTime: string): string {
   return `${startTime} – ${endTime}`
+}
+
+// Builds sorted HH:MM dropdown options in 15-minute steps, keeping any extra valid times.
+export function listTimeOptions(extraTimes: readonly string[] = []): string[] {
+  const times = new Set<string>()
+
+  for (let hour = 0; hour < HOURS_PER_DAY; hour += 1) {
+    for (let minute = 0; minute < MINUTES_PER_HOUR; minute += TIME_STEP_MINUTES) {
+      const hh = String(hour).padStart(TIME_DIGITS, "0")
+      const mm = String(minute).padStart(TIME_DIGITS, "0")
+      times.add(`${hh}:${mm}`)
+    }
+  }
+  times.add(DAY_END_TIME)
+
+  for (const extra of extraTimes) {
+    if (TIME_PATTERN.test(extra)) times.add(extra)
+  }
+
+  return [...times].sort()
 }
 
 // Compares two itinerary items chronologically by date, start time, end time and title.
@@ -347,4 +378,56 @@ export function removeItemFromList(
   itemId: string
 ): ItineraryItem[] {
   return items.filter((item) => item.id !== itemId)
+}
+
+// Returns true when two time slots fall on the same day and strictly overlap (touching is allowed).
+export function slotsOverlap(first: TimeSlot, second: TimeSlot): boolean {
+  if (first.date !== second.date) return false
+  return first.startTime < second.endTime && second.startTime < first.endTime
+}
+
+// Finds every existing item on the same day that overlaps a candidate slot (US-13, O3).
+export function findOverlappingItems(
+  candidate: TimeSlot,
+  existingItems: readonly ItineraryItem[],
+  excludeItemId?: string
+): ItineraryItem[] {
+  if (!isValidIsoDate(candidate.date)) return []
+  if (
+    !TIME_PATTERN.test(candidate.startTime) ||
+    !TIME_PATTERN.test(candidate.endTime)
+  ) {
+    return []
+  }
+  if (candidate.endTime <= candidate.startTime) return []
+
+  return existingItems
+    .filter(
+      (item) => item.id !== excludeItemId && slotsOverlap(candidate, item)
+    )
+    .sort(compareItineraryItems)
+}
+
+// Maps each conflicting item id to the other items it overlaps on the same day.
+export function findConflictingItemsMap(
+  items: readonly ItineraryItem[]
+): Map<string, ItineraryItem[]> {
+  const conflicts = new Map<string, ItineraryItem[]>()
+
+  for (const item of items) {
+    const overlapping = findOverlappingItems(item, items, item.id)
+    if (overlapping.length > 0) conflicts.set(item.id, overlapping)
+  }
+
+  return conflicts
+}
+
+// Summarizes clashing item names and time slots for warning banners (US-13).
+export function formatOverlapSummary(items: readonly ItineraryItem[]): string {
+  return items
+    .map(
+      (item) =>
+        `"${item.title}" (${formatTimeRange(item.startTime, item.endTime)})`
+    )
+    .join(", ")
 }

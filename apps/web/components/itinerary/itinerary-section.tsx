@@ -4,9 +4,14 @@
 // Works both on /trips/[tripId]/itinerary and inside a future tab on /trips/[tripId].
 
 import { useRef, useState } from "react"
-import { CalendarDaysIcon, PlusIcon } from "lucide-react"
+import { AlertTriangleIcon, CalendarDaysIcon, PlusIcon } from "lucide-react"
 
-import { Alert, AlertDescription } from "@workspace/ui/components/alert"
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+} from "@workspace/ui/components/alert"
+import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import {
   Card,
@@ -26,6 +31,7 @@ import {
   ITEM_KINDS,
   createEmptyDraft,
   draftFromItem,
+  findConflictingItemsMap,
   groupItemsByDay,
   removeItemFromList,
   upsertItemInList,
@@ -58,6 +64,8 @@ export function ItinerarySection({ trip, initialItems }: Props) {
 
   const tripBounds = { startDate: trip.startDate, endDate: trip.endDate }
   const allDays = groupItemsByDay(trip.startDate, trip.endDate, items)
+  const conflictsById = findConflictingItemsMap(items)
+  const conflictCount = conflictsById.size
 
   // Scrolls the form into view when opened from lower down in the timeline.
   function focusFormPanel() {
@@ -151,6 +159,18 @@ export function ItinerarySection({ trip, initialItems }: Props) {
         </Button>
       </div>
 
+      {/* Scheduling conflict overview banner when any items overlap (US-13). */}
+      {conflictCount > 0 && (
+        <Alert className="border-amber-500/40 bg-amber-500/10 text-amber-900 after:bg-amber-500 dark:text-amber-200">
+          <AlertTriangleIcon />
+          <AlertTitle>Scheduling conflicts detected</AlertTitle>
+          <AlertDescription className="text-amber-900/90 dark:text-amber-200/90">
+            {conflictCount} itinerary items overlap on the same day. Review the
+            highlighted items below to resolve double-booked times.
+          </AlertDescription>
+        </Alert>
+      )}
+
       {/* Status message after adding, editing or deleting an item. */}
       {statusMessage && (
         <Alert role="status">
@@ -165,6 +185,7 @@ export function ItinerarySection({ trip, initialItems }: Props) {
             key={activeForm.formKey}
             tripId={trip.id}
             bounds={tripBounds}
+            existingItems={items}
             mode={activeForm.mode}
             itemId={activeForm.mode === "edit" ? activeForm.itemId : undefined}
             initialDraft={activeForm.draft}
@@ -182,6 +203,9 @@ export function ItinerarySection({ trip, initialItems }: Props) {
               ? day.items
               : day.items.filter((item) => item.kind === kindFilter)
           const hasAnyItems = day.items.length > 0
+          const dayHasConflict = day.items.some((item) =>
+            conflictsById.has(item.id)
+          )
           const dayPrefix = day.dayNumber ? `Day ${day.dayNumber}` : "Other day"
 
           return (
@@ -197,6 +221,15 @@ export function ItinerarySection({ trip, initialItems }: Props) {
                     <span className="font-normal text-muted-foreground">
                       · {day.label}
                     </span>
+                    {dayHasConflict && (
+                      <Badge
+                        variant="outline"
+                        className="border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300"
+                      >
+                        <AlertTriangleIcon className="size-3" aria-hidden />
+                        Conflict
+                      </Badge>
+                    )}
                   </h2>
                 </CardTitle>
                 <CardDescription>
@@ -224,6 +257,7 @@ export function ItinerarySection({ trip, initialItems }: Props) {
                       <li key={item.id}>
                         <ItineraryItemCard
                           item={item}
+                          overlappingItems={conflictsById.get(item.id)}
                           isEditing={
                             activeForm?.mode === "edit" &&
                             activeForm.itemId === item.id

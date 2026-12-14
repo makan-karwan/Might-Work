@@ -35,6 +35,11 @@ export type TripDetails = TripSummary & { members: TripMember[] }
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 const OVERVIEW_COLUMNS =
   "id, title, city, country, image_url, start_date, end_date, status, organizer_id, member_count, item_count"
+const DELETE_ONLY_ORGANIZER = "Only the trip organizer can delete this trip."
+const LEAVE_NOT_FOR_ORGANIZER =
+  "The trip organizer cannot leave the trip. Delete the trip instead."
+const MIGRATION_REQUIRED_ERROR =
+  "This action requires pushing the latest database migration to Supabase."
 
 // US-05: create a trip to a destination picked from the city search (see searchCities).
 // The creator becomes the organizer and first member. Returns the new trip's id.
@@ -112,6 +117,45 @@ export async function getTrip(tripId: string): Promise<Result<TripDetails>> {
   if (!trip.data) return failure(TRIP_NOT_FOUND)
 
   return success({ ...toSummary(trip.data), members: members.data.map(toMember) })
+}
+
+// Translates delete_trip and leave_trip database errors into user-facing messages.
+function explainMembershipError(
+  error: { code?: string; message: string },
+  forbiddenMessage: string
+): string {
+  switch (error.code) {
+    case "P0002":
+      return TRIP_NOT_FOUND
+    case "42501":
+      return error.message === "Not logged in" ? NOT_LOGGED_IN : forbiddenMessage
+    case "PGRST202":
+      return MIGRATION_REQUIRED_ERROR
+    default:
+      return error.message
+  }
+}
+
+// Deletes a trip and all of its data. Only the trip organizer is allowed to delete it.
+export async function deleteTrip(tripId: string): Promise<Result> {
+  if (!isId(tripId)) return failure(TRIP_NOT_FOUND)
+
+  const supabase = await createClient()
+  const { error } = await supabase.rpc("delete_trip", { p_trip_id: tripId })
+  if (error) return failure(explainMembershipError(error, DELETE_ONLY_ORGANIZER))
+
+  return success(null)
+}
+
+// Removes the logged-in member from a trip. Organizers must delete the trip instead.
+export async function leaveTrip(tripId: string): Promise<Result> {
+  if (!isId(tripId)) return failure(TRIP_NOT_FOUND)
+
+  const supabase = await createClient()
+  const { error } = await supabase.rpc("leave_trip", { p_trip_id: tripId })
+  if (error) return failure(explainMembershipError(error, LEAVE_NOT_FOR_ORGANIZER))
+
+  return success(null)
 }
 
 type OverviewRow = {
