@@ -3,7 +3,7 @@
 // Record and list shared expenses (issue #65, US-17, US-18). Every expense is split equally between
 // the trip's current members; see computeBalances in lib/balances.ts for who owes whom.
 
-import { cleanText, failure, success, type Result } from "@/lib/result"
+import { cleanText, failure, success, unexpectedError, type Result } from "@/lib/result"
 import { createClient } from "@/lib/supabase/server"
 import { isId, requireTripMember } from "@/lib/trip-access"
 
@@ -70,7 +70,9 @@ export async function recordExpense(
 
   if (error) {
     // The access rules refuse a payer who is not on the trip.
-    return failure(error.code === "42501" ? "The payer must be a member of the trip." : error.message)
+    return error.code === "42501"
+      ? failure("The payer must be a member of the trip.")
+      : unexpectedError(error)
   }
   return success(toExpense(data))
 }
@@ -87,7 +89,7 @@ export async function removeExpense(expenseId: string): Promise<Result> {
     .select("id")
     .maybeSingle()
 
-  if (error) return failure(error.message)
+  if (error) return unexpectedError(error)
   return data ? success(null) : failure(EXPENSE_NOT_FOUND)
 }
 
@@ -104,7 +106,7 @@ export async function listExpenses(tripId: string): Promise<Result<Expense[]>> {
     .order("expense_date", { ascending: false })
     .order("created_at", { ascending: false })
 
-  if (error) return failure(error.message)
+  if (error) return unexpectedError(error)
   return success(data.map(toExpense))
 }
 
