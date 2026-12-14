@@ -54,7 +54,7 @@ type ActiveForm =
 
 type KindFilter = "all" | ItemKind
 
-const MAX_COMPACT_PREVIEW_ITEMS = 3
+const MAX_COMPACT_PREVIEW_ITEMS = 5
 
 const TIMELINE_DOT_STYLES: Record<ItemKind, string> = {
   transport: "bg-primary ring-primary/20",
@@ -73,7 +73,7 @@ function formatItemCount(count: number): string {
   return count === 1 ? "1 item" : `${count} items`
 }
 
-// Renders a full-width compact summary card for a collapsed day inside the page container.
+// Renders a full-width, taller compact summary card with items stacked vertically under the day header.
 function CompactDayCard({
   day,
   visibleItems,
@@ -99,113 +99,139 @@ function CompactDayCard({
   return (
     <article
       className={cn(
-        "flex flex-col gap-3 border bg-card p-4 transition-all hover:border-foreground/25 hover:shadow-sm md:flex-row md:items-center md:justify-between md:gap-6",
+        "flex min-h-[16vh] flex-col justify-between gap-4 border bg-card p-5 transition-all hover:border-foreground/25 hover:shadow-sm sm:min-h-[18vh] sm:p-6",
         dayHasConflict ? "border-amber-500/70" : "border-border"
       )}
     >
-      {/* Left: day stamp, date, item count and conflict indicator. */}
-      <button
-        type="button"
-        aria-expanded={false}
-        onClick={onExpand}
-        className="group/expand flex shrink-0 items-center gap-3.5 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring md:min-w-56"
-      >
-        <span
-          className={cn(
-            DESTINATION_FONT,
-            "text-3xl leading-none text-foreground/90 tabular-nums"
-          )}
-          aria-hidden
+      {/* Top row: day number, date, conflict badge and Expand / Add buttons. */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <button
+          type="button"
+          aria-expanded={false}
+          onClick={onExpand}
+          className="group/expand flex min-w-0 items-center gap-3.5 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          {dayStamp}
-        </span>
-        <div className="h-7 w-px shrink-0 bg-border" aria-hidden />
-        <div className="min-w-0 space-y-0.5">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="font-sans text-[11px] font-semibold tracking-[0.18em] text-primary uppercase">
-              {dayEyebrow}
-            </span>
-            <span className="font-sans text-[10px] text-muted-foreground">
-              · {formatItemCount(day.items.length)}
-            </span>
-            {dayHasConflict && (
-              <Badge
-                variant="outline"
-                className="border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300"
-              >
-                <AlertTriangleIcon className="size-3" aria-hidden />
-                Conflict
-              </Badge>
+          <span
+            className={cn(
+              DESTINATION_FONT,
+              "text-3xl leading-none text-foreground/90 tabular-nums sm:text-4xl"
             )}
+            aria-hidden
+          >
+            {dayStamp}
+          </span>
+          <div className="h-8 w-px shrink-0 bg-border" aria-hidden />
+          <div className="min-w-0 space-y-0.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-sans text-xs font-semibold tracking-[0.18em] text-primary uppercase">
+                {dayEyebrow}
+              </span>
+              <span className="font-sans text-xs text-muted-foreground">
+                · {formatItemCount(day.items.length)}
+              </span>
+              {dayHasConflict && (
+                <Badge
+                  variant="outline"
+                  className="border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300"
+                >
+                  <AlertTriangleIcon className="size-3" aria-hidden />
+                  Conflict
+                </Badge>
+              )}
+            </div>
+            <p className="truncate text-base font-medium text-foreground group-hover/expand:text-primary">
+              {day.label}
+            </p>
           </div>
-          <p className="truncate text-sm font-medium text-foreground group-hover/expand:text-primary">
-            {day.label}
-          </p>
-        </div>
-      </button>
+        </button>
 
-      {/* Center: compact inline preview chips for the day's items. */}
-      <div className="min-w-0 flex-1 border-t border-border/60 pt-2.5 md:border-t-0 md:pt-0">
+        <div className="flex shrink-0 items-center gap-1.5">
+          <Button type="button" size="xs" variant="ghost" onClick={onExpand}>
+            <ChevronRightIcon className="size-3.5" aria-hidden />
+            Expand
+          </Button>
+          {day.dayNumber !== null && (
+            <Button type="button" size="xs" variant="outline" onClick={onAdd}>
+              <PlusIcon className="size-3" aria-hidden />
+              Add
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {/* Stacked vertical list of itinerary items directly underneath the day header. */}
+      <div className="border-t border-border/60 pt-3">
         {previewItems.length > 0 ? (
-          <ul className="flex flex-wrap items-center gap-2">
+          <ul className="space-y-2">
             {previewItems.map((item) => {
               const hasClash = conflictsById.has(item.id)
+              const subtitle =
+                item.kind === "transport" && item.from && item.to
+                  ? `${item.from} → ${item.to}`
+                  : item.location
+
               return (
                 <li
                   key={item.id}
                   className={cn(
-                    "inline-flex max-w-full items-center gap-1.5 border px-2.5 py-1 text-xs text-foreground",
+                    "flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border px-3 py-2 text-sm text-foreground",
                     hasClash
                       ? "border-amber-500/50 bg-amber-500/10"
-                      : "border-border bg-muted/35"
+                      : "border-border/80 bg-muted/30"
                   )}
                 >
-                  <span
-                    aria-hidden
-                    className={cn(
-                      "size-2 shrink-0 rounded-full",
-                      hasClash
-                        ? "bg-amber-500"
-                        : COMPACT_DOT_STYLES[item.kind]
+                  <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                    <span
+                      aria-hidden
+                      className={cn(
+                        "size-2 shrink-0 rounded-full",
+                        hasClash
+                          ? "bg-amber-500"
+                          : COMPACT_DOT_STYLES[item.kind]
+                      )}
+                    />
+                    <span className="shrink-0 font-sans text-xs font-medium text-muted-foreground tabular-nums">
+                      {item.startTime} – {item.endTime}
+                    </span>
+                    <span className="min-w-0 truncate font-medium">
+                      {item.title}
+                    </span>
+                    {subtitle && (
+                      <span className="hidden truncate text-xs text-muted-foreground sm:inline">
+                        · {subtitle}
+                      </span>
                     )}
-                  />
-                  <span className="shrink-0 font-sans text-[11px] text-muted-foreground tabular-nums">
-                    {item.startTime}
-                  </span>
-                  <span className="max-w-44 truncate font-medium">
-                    {item.title}
+                  </div>
+
+                  <span className="shrink-0 text-[11px] font-medium tracking-wider text-muted-foreground uppercase">
+                    {ITEM_KIND_LABELS[item.kind]}
                   </span>
                 </li>
               )
             })}
             {hiddenCount > 0 && (
-              <li className="font-sans text-xs text-muted-foreground">
-                +{hiddenCount} more
+              <li>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="link"
+                  onClick={onExpand}
+                  className="px-0 text-xs"
+                >
+                  +{hiddenCount} more {hiddenCount === 1 ? "item" : "items"}
+                </Button>
               </li>
             )}
           </ul>
         ) : day.items.length > 0 ? (
-          <p className="text-xs text-muted-foreground">
-            No {ITEM_KIND_LABELS[kindFilter as ItemKind].toLowerCase()} items
+          <p className="text-sm text-muted-foreground">
+            No {ITEM_KIND_LABELS[kindFilter as ItemKind].toLowerCase()} items on
+            this day.
           </p>
         ) : (
           <p className="font-sans text-xs tracking-wider text-muted-foreground uppercase">
             {EMPTY_DAY_LABEL}
           </p>
-        )}
-      </div>
-
-      {/* Right: expand and quick-add controls. */}
-      <div className="flex shrink-0 items-center justify-end gap-1.5 border-t border-border/60 pt-2.5 md:border-t-0 md:pt-0">
-        <Button type="button" size="xs" variant="ghost" onClick={onExpand}>
-          <ChevronRightIcon className="size-3.5" aria-hidden />
-          Expand
-        </Button>
-        {day.dayNumber !== null && (
-          <Button type="button" size="xs" variant="outline" onClick={onAdd}>
-            <PlusIcon className="size-3" aria-hidden />
-            Add
-          </Button>
         )}
       </div>
     </article>
@@ -415,7 +441,7 @@ export function ItinerarySection({
       </div>
 
       {/* Keep days full-width inside the page container, tightening vertical rhythm when all are compacted. */}
-      <div className={allDaysCompact ? "space-y-3" : "space-y-8"}>
+      <div className={allDaysCompact ? "space-y-4" : "space-y-8"}>
         {allDays.map((day) => {
           const visibleItems =
             kindFilter === "all"
