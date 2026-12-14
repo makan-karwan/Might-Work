@@ -84,7 +84,7 @@ describe("requireTripMember", () => {
 
     expect(await requireTripMember(supabase as never, TRIP)).toEqual({
       ok: false,
-      error: "timeout",
+      error: "Something went wrong. Please try again.",
     })
   })
 })

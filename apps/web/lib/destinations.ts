@@ -2,7 +2,7 @@
 
 // City search for the trip destination (issue #62, US-04).
 
-import { cleanText, failure, NOT_LOGGED_IN, success, type Result } from "@/lib/result"
+import { cleanText, failure, NOT_LOGGED_IN, success, unexpectedError, type Result } from "@/lib/result"
 import { createClient } from "@/lib/supabase/server"
 import { getUserId } from "@/lib/trip-access"
 
@@ -32,7 +32,7 @@ export async function searchCities(query: string): Promise<Result<City[]>> {
     .order("city", { ascending: true })
     .limit(CANDIDATES)
 
-  if (error) return failure(error.message)
+  if (error) return unexpectedError(error)
 
   const lower = text.toLowerCase()
   const startsWith = (city: City) => city.city.toLowerCase().startsWith(lower)

@@ -95,7 +95,7 @@ describe("createTrip", () => {
       { code: "23514", message: 'new row violates check constraint "trips_title_check"' },
       "The title can be at most 100 characters.",
     ],
-    [{ code: "XX000", message: "boom" }, "boom"],
+    [{ code: "XX000", message: "boom" }, "Something went wrong. Please try again."],
   ])("explains database error %#", async (error, message) => {
     supabase.rpc.mockResolvedValue({ data: null, error })
 
@@ -122,7 +122,7 @@ describe("listMyTrips", () => {
     logIn()
     supabase.from.mockReturnValueOnce(fakeQuery({ data: null, error: { message: "timeout" } }))
 
-    expect(await listMyTrips()).toEqual({ ok: false, error: "timeout" })
+    expect(await listMyTrips()).toEqual({ ok: false, error: "Something went wrong. Please try again." })
   })
 })
 
@@ -182,7 +182,7 @@ describe("getTrip", () => {
       .mockReturnValueOnce(fakeQuery({ error: { message: "trip failed" } }))
       .mockReturnValueOnce(fakeQuery({ data: [] }))
 
-    expect(await getTrip(TRIP)).toEqual({ ok: false, error: "trip failed" })
+    expect(await getTrip(TRIP)).toEqual({ ok: false, error: "Something went wrong. Please try again." })
   })
 
   it("passes on an error reading the members", async () => {
@@ -191,6 +191,6 @@ describe("getTrip", () => {
       .mockReturnValueOnce(fakeQuery({ data: overviewRow }))
       .mockReturnValueOnce(fakeQuery({ error: { message: "members failed" } }))
 
-    expect(await getTrip(TRIP)).toEqual({ ok: false, error: "members failed" })
+    expect(await getTrip(TRIP)).toEqual({ ok: false, error: "Something went wrong. Please try again." })
   })
 })

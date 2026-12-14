@@ -125,7 +125,7 @@ describe("recordExpense", () => {
 
     expect(await recordExpense(TRIP, { description: "Taxi", amount: 5 })).toEqual({
       ok: false,
-      error: "boom",
+      error: "Something went wrong. Please try again.",
     })
   })
 })
@@ -153,7 +153,7 @@ describe("removeExpense", () => {
   it("passes on database errors", async () => {
     supabase.from.mockReturnValueOnce(fakeQuery({ error: { message: "timeout" } }))
 
-    expect(await removeExpense(EXPENSE)).toEqual({ ok: false, error: "timeout" })
+    expect(await removeExpense(EXPENSE)).toEqual({ ok: false, error: "Something went wrong. Please try again." })
   })
 })
 
@@ -182,6 +182,6 @@ describe("listExpenses", () => {
     asMember()
     supabase.from.mockReturnValueOnce(fakeQuery({ error: { message: "timeout" } }))
 
-    expect(await listExpenses(TRIP)).toEqual({ ok: false, error: "timeout" })
+    expect(await listExpenses(TRIP)).toEqual({ ok: false, error: "Something went wrong. Please try again." })
   })
 })
