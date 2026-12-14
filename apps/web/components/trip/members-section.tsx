@@ -23,15 +23,12 @@ import { Separator } from "@workspace/ui/components/separator"
 import { LocalDate } from "@/components/local-date"
 import { MemberAvatar } from "@/components/member-avatar"
 import { CopyLinkButton } from "@/components/trip/copy-link-button"
-import { InviteForm } from "@/components/trip/invite-form"
 import type { TripInvitation } from "@/lib/invitations"
 import type { Result } from "@/lib/result"
 import { countLabel } from "@/lib/trip-display"
 import type { TripDetails } from "@/lib/trips"
 
-// The trip's members and pending invitations (US-06). Only the organizer sees the Invite form
-// (US-06 AC3). This is the page's choice, not access control: invite_to_trip() in the database
-// accepts any member (lib/invitations.ts), so do not rely on it for security.
+// The trip's members and pending invitations (US-06).
 export function MembersSection({
   trip,
   invitations,
@@ -41,14 +38,10 @@ export function MembersSection({
   invitations: Result<TripInvitation[]>
   currentUserId: string
 }) {
-  // If the organizer deleted their account, the trip has none (organizerId is null); then any
-  // member may invite, as the database allows, so the trip can still grow.
-  const canInvite = trip.organizerId === currentUserId || trip.organizerId === null
-  const organizer = trip.members.find((member) => member.role === "organizer")
   const pending = invitations.ok ? invitations.data : []
 
   return (
-    <section aria-labelledby="members-title" className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
+    <section aria-labelledby="members-title">
       <Card>
         <CardHeader>
           <CardTitle id="members-title" role="heading" aria-level={2}>
@@ -129,24 +122,6 @@ export function MembersSection({
             </Alert>
           )}
         </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle role="heading" aria-level={2}>
-            Invite people
-          </CardTitle>
-          <CardDescription>
-            {canInvite
-              ? "Add people by email. New users get an email with a link to join; people who already have an account see the invitation on My trips. You can also copy the link and send it yourself."
-              : `Ask the organizer${organizer ? `, ${organizer.name},` : ""} to invite people to this trip.`}
-          </CardDescription>
-        </CardHeader>
-        {canInvite && (
-          <CardContent>
-            <InviteForm tripId={trip.id} />
-          </CardContent>
-        )}
       </Card>
     </section>
   )

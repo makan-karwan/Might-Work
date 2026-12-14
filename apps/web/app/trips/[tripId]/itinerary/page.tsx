@@ -17,6 +17,8 @@ import {
 import { Button } from "@workspace/ui/components/button"
 
 import { ItinerarySection } from "@/components/itinerary/itinerary-section"
+import { InviteMembersDialog } from "@/components/trip/invite-members-dialog"
+import { getCurrentUser } from "@/lib/accounts"
 import { loadItineraryPageData } from "@/lib/itinerary-page"
 import { formatTripDateRange, listTripDates } from "@/lib/itinerary-view"
 import { NOT_LOGGED_IN } from "@/lib/result"
@@ -50,7 +52,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 // Shared trip itinerary page (T4, issue #22: US-09, US-10, US-11, US-12, US-14).
 export default async function TripItineraryPage({ params }: Props) {
   const { tripId } = await params
-  const result = await loadItinerary(tripId)
+  const [result, user] = await Promise.all([
+    loadItinerary(tripId),
+    getCurrentUser(),
+  ])
 
   if (!result.ok) {
     if (result.error === NOT_LOGGED_IN) {
@@ -117,7 +122,15 @@ export default async function TripItineraryPage({ params }: Props) {
           </div>
         </header>
 
-        <ItinerarySection trip={trip} initialItems={items} />
+        <ItinerarySection
+          trip={trip}
+          initialItems={items}
+          toolbarActions={
+            user ? (
+              <InviteMembersDialog trip={trip} currentUserId={user.id} />
+            ) : null
+          }
+        />
       </div>
     </main>
   )
