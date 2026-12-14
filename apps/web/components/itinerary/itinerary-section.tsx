@@ -72,7 +72,7 @@ function formatItemCount(count: number): string {
   return count === 1 ? "1 item" : `${count} items`
 }
 
-// Renders a compact summary card for a collapsed day (used in both grid and mixed views).
+// Renders a full-width compact summary card for a collapsed day inside the page container.
 function CompactDayCard({
   day,
   visibleItems,
@@ -98,74 +98,66 @@ function CompactDayCard({
   return (
     <article
       className={cn(
-        "flex flex-col justify-between gap-4 border bg-card p-4 transition-all hover:border-foreground/25 hover:shadow-sm",
+        "flex flex-col gap-3 border bg-card p-4 transition-all hover:border-foreground/25 hover:shadow-sm md:flex-row md:items-center md:justify-between md:gap-6",
         dayHasConflict ? "border-amber-500/70" : "border-border"
       )}
     >
-      <div className="space-y-3">
-        {/* Card header: day stamp, date, conflict badge and expand trigger. */}
-        <div className="flex items-start justify-between gap-2">
-          <button
-            type="button"
-            aria-expanded={false}
-            onClick={onExpand}
-            className="group/expand flex min-w-0 flex-1 items-center gap-3 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <span
-              className={cn(
-                DESTINATION_FONT,
-                "text-3xl leading-none text-foreground/90 tabular-nums"
-              )}
-              aria-hidden
-            >
-              {dayStamp}
+      {/* Left: day stamp, date, item count and conflict indicator. */}
+      <button
+        type="button"
+        aria-expanded={false}
+        onClick={onExpand}
+        className="group/expand flex shrink-0 items-center gap-3.5 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring md:min-w-56"
+      >
+        <span
+          className={cn(
+            DESTINATION_FONT,
+            "text-3xl leading-none text-foreground/90 tabular-nums"
+          )}
+          aria-hidden
+        >
+          {dayStamp}
+        </span>
+        <div className="h-7 w-px shrink-0 bg-border" aria-hidden />
+        <div className="min-w-0 space-y-0.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="font-sans text-[11px] font-semibold tracking-[0.18em] text-primary uppercase">
+              {dayEyebrow}
             </span>
-            <div className="h-7 w-px shrink-0 bg-border" aria-hidden />
-            <div className="min-w-0 space-y-0.5">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="font-sans text-[11px] font-semibold tracking-[0.18em] text-primary uppercase">
-                  {dayEyebrow}
-                </span>
-                <span className="font-sans text-[10px] text-muted-foreground">
-                  · {formatItemCount(day.items.length)}
-                </span>
-              </div>
-              <p className="truncate text-sm font-medium text-foreground group-hover/expand:text-primary">
-                {day.label}
-              </p>
-            </div>
-          </button>
-
-          <Button
-            type="button"
-            size="icon-xs"
-            variant="ghost"
-            onClick={onExpand}
-            aria-label={`Expand ${dayEyebrow}`}
-          >
-            <ChevronRightIcon className="size-3.5" aria-hidden />
-          </Button>
+            <span className="font-sans text-[10px] text-muted-foreground">
+              · {formatItemCount(day.items.length)}
+            </span>
+            {dayHasConflict && (
+              <Badge
+                variant="outline"
+                className="border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300"
+              >
+                <AlertTriangleIcon className="size-3" aria-hidden />
+                Conflict
+              </Badge>
+            )}
+          </div>
+          <p className="truncate text-sm font-medium text-foreground group-hover/expand:text-primary">
+            {day.label}
+          </p>
         </div>
+      </button>
 
-        {dayHasConflict && (
-          <Badge
-            variant="outline"
-            className="border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300"
-          >
-            <AlertTriangleIcon className="size-3" aria-hidden />
-            Scheduling conflict
-          </Badge>
-        )}
-
-        {/* Compact item preview list (up to 3 items) or empty indicator. */}
+      {/* Center: compact inline preview chips for the day's items. */}
+      <div className="min-w-0 flex-1 border-t border-border/60 pt-2.5 md:border-t-0 md:pt-0">
         {previewItems.length > 0 ? (
-          <ul className="space-y-1.5 border-t border-border/60 pt-2.5">
+          <ul className="flex flex-wrap items-center gap-2">
             {previewItems.map((item) => {
               const hasClash = conflictsById.has(item.id)
               return (
                 <li
                   key={item.id}
-                  className="flex items-center gap-2 text-xs text-foreground"
+                  className={cn(
+                    "inline-flex max-w-full items-center gap-1.5 border px-2.5 py-1 text-xs text-foreground",
+                    hasClash
+                      ? "border-amber-500/50 bg-amber-500/10"
+                      : "border-border bg-muted/35"
+                  )}
                 >
                   <span
                     aria-hidden
@@ -179,33 +171,34 @@ function CompactDayCard({
                   <span className="shrink-0 font-sans text-[11px] text-muted-foreground tabular-nums">
                     {item.startTime}
                   </span>
-                  <span className="min-w-0 truncate font-medium">
+                  <span className="max-w-44 truncate font-medium">
                     {item.title}
                   </span>
                 </li>
               )
             })}
             {hiddenCount > 0 && (
-              <li className="ps-4 font-sans text-[11px] text-muted-foreground">
+              <li className="font-sans text-xs text-muted-foreground">
                 +{hiddenCount} more
               </li>
             )}
           </ul>
         ) : day.items.length > 0 ? (
-          <p className="border-t border-border/60 pt-2.5 text-xs text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             No {ITEM_KIND_LABELS[kindFilter as ItemKind].toLowerCase()} items
           </p>
         ) : (
-          <p className="border-t border-border/60 pt-2.5 font-sans text-[11px] tracking-wider text-muted-foreground uppercase">
+          <p className="font-sans text-xs tracking-wider text-muted-foreground uppercase">
             {EMPTY_DAY_LABEL}
           </p>
         )}
       </div>
 
-      {/* Footer actions for expanding or quick-adding to this day. */}
-      <div className="flex items-center justify-between gap-2 border-t border-border/60 pt-2.5">
+      {/* Right: expand and quick-add controls. */}
+      <div className="flex shrink-0 items-center justify-end gap-1.5 border-t border-border/60 pt-2.5 md:border-t-0 md:pt-0">
         <Button type="button" size="xs" variant="ghost" onClick={onExpand}>
-          Expand day
+          <ChevronRightIcon className="size-3.5" aria-hidden />
+          Expand
         </Button>
         {day.dayNumber !== null && (
           <Button type="button" size="xs" variant="outline" onClick={onAdd}>
@@ -414,14 +407,8 @@ export function ItinerarySection({ trip, initialItems }: Props) {
         )}
       </div>
 
-      {/* When every day is compacted, display them in a tight multi-column card grid. */}
-      <div
-        className={
-          allDaysCompact
-            ? "grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
-            : "space-y-8"
-        }
-      >
+      {/* Keep days full-width inside the page container, tightening vertical rhythm when all are compacted. */}
+      <div className={allDaysCompact ? "space-y-3" : "space-y-8"}>
         {allDays.map((day) => {
           const visibleItems =
             kindFilter === "all"
