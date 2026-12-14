@@ -20,8 +20,8 @@ import {
   groupItemsByDay,
   isSafeHttpUrl,
   isValidIsoDate,
-  listTimeOptions,
   listTripDates,
+  normalizeTimeInput,
   removeItemFromList,
   slotsOverlap,
   upsertItemInList,
@@ -94,22 +94,19 @@ describe("date and time formatting", () => {
     expect(EMPTY_DAY_LABEL).toBe("Nothing planned")
   })
 
-  it("lists 15-minute time dropdown options and merges valid custom times", () => {
-    const standard = listTimeOptions()
-    expect(standard[0]).toBe("00:00")
-    expect(standard[1]).toBe("00:15")
-    expect(standard).toContain("12:30")
-    expect(standard[standard.length - 1]).toBe("23:59")
-
-    const withCustom = listTimeOptions(["08:10", "invalid", "09:00"])
-    expect(withCustom).toContain("08:10")
-    expect(withCustom).not.toContain("invalid")
-    expect(withCustom.indexOf("08:10")).toBeGreaterThan(
-      withCustom.indexOf("08:00")
-    )
-    expect(withCustom.indexOf("08:10")).toBeLessThan(
-      withCustom.indexOf("08:15")
-    )
+  it("normalizes freeform 24-hour and 12-hour time strings", () => {
+    expect(normalizeTimeInput("09:30")).toBe("09:30")
+    expect(normalizeTimeInput("9:05")).toBe("09:05")
+    expect(normalizeTimeInput("23:59")).toBe("23:59")
+    expect(normalizeTimeInput("12:00 am")).toBe("00:00")
+    expect(normalizeTimeInput("12:30 PM")).toBe("12:30")
+    expect(normalizeTimeInput("2:15pm")).toBe("14:15")
+    expect(normalizeTimeInput("9:05 AM")).toBe("09:05")
+    expect(normalizeTimeInput("0:30 am")).toBeNull()
+    expect(normalizeTimeInput("13:00 pm")).toBeNull()
+    expect(normalizeTimeInput("24:00")).toBeNull()
+    expect(normalizeTimeInput("9:60")).toBeNull()
+    expect(normalizeTimeInput("not a time")).toBeNull()
   })
 
   it("formats single-day, same-month, cross-month and cross-year ranges", () => {
@@ -358,11 +355,11 @@ describe("validateItemDraft", () => {
     ],
     [
       { ...validActivity, startTime: "bad" },
-      "Choose a start time and an end time.",
+      "Enter a valid start time and end time (e.g. 09:30 or 2:30 pm).",
     ],
     [
       { ...validActivity, endTime: "24:00" },
-      "Choose a start time and an end time.",
+      "Enter a valid start time and end time (e.g. 09:30 or 2:30 pm).",
     ],
     [
       { ...validActivity, startTime: "12:00", endTime: "12:00" },

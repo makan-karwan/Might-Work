@@ -54,10 +54,11 @@ const DEFAULT_END_TIME = "10:00"
 const FIRST_DAY_NUMBER = 1
 const HOURS_PER_DAY = 24
 const MINUTES_PER_HOUR = 60
-const TIME_STEP_MINUTES = 15
 const TIME_DIGITS = 2
-const DAY_END_TIME = "23:59"
 const TIME_PART_SEPARATOR = ":"
+const FREEFORM_TIME_PATTERN = /^(\d{1,2}):([0-5]\d)(?:\s*(am|pm))?$/i
+const MIN_12H_HOUR = 1
+const NOON_HOUR = 12
 
 export type ItineraryDay = {
   dayNumber: number | null
@@ -196,24 +197,23 @@ export function formatDayNumber(dayNumber: number): string {
   return String(dayNumber).padStart(TIME_DIGITS, "0")
 }
 
-// Builds sorted HH:MM dropdown options in 15-minute steps, keeping any extra valid times.
-export function listTimeOptions(extraTimes: readonly string[] = []): string[] {
-  const times = new Set<string>()
+// Parses freeform time input ("9:30", "14:45", "2:30 pm") into 24-hour "HH:MM", or null if invalid.
+export function normalizeTimeInput(value: string): string | null {
+  const match = FREEFORM_TIME_PATTERN.exec(value.trim())
+  if (!match) return null
 
-  for (let hour = 0; hour < HOURS_PER_DAY; hour += 1) {
-    for (let minute = 0; minute < MINUTES_PER_HOUR; minute += TIME_STEP_MINUTES) {
-      const hh = String(hour).padStart(TIME_DIGITS, "0")
-      const mm = String(minute).padStart(TIME_DIGITS, "0")
-      times.add(`${hh}:${mm}`)
-    }
-  }
-  times.add(DAY_END_TIME)
+  let hours = Number(match[1])
+  const minutes = match[2]!
+  const meridiem = match[3]?.toLowerCase()
 
-  for (const extra of extraTimes) {
-    if (TIME_PATTERN.test(extra)) times.add(extra)
+  if (meridiem) {
+    if (hours < MIN_12H_HOUR || hours > NOON_HOUR) return null
+    if (meridiem === "am" && hours === NOON_HOUR) hours = 0
+    if (meridiem === "pm" && hours !== NOON_HOUR) hours += NOON_HOUR
   }
 
-  return [...times].sort()
+  if (hours >= HOURS_PER_DAY) return null
+  return `${String(hours).padStart(TIME_DIGITS, "0")}:${minutes}`
 }
 
 // Compares two itinerary items chronologically by date, start time, end time and title.
@@ -350,14 +350,15 @@ export function validateItemDraft(
     )
   }
 
-  if (
-    !TIME_PATTERN.test(draft.startTime) ||
-    !TIME_PATTERN.test(draft.endTime)
-  ) {
-    return failure("Choose a start time and an end time.")
+  const startTime = normalizeTimeInput(draft.startTime)
+  const endTime = normalizeTimeInput(draft.endTime)
+  if (!startTime || !endTime) {
+    return failure(
+      "Enter a valid start time and end time (e.g. 09:30 or 2:30 pm)."
+    )
   }
 
-  if (draft.endTime <= draft.startTime) {
+  if (endTime <= startTime) {
     return failure("The end time must be after the start time.")
   }
 
@@ -376,8 +377,8 @@ export function validateItemDraft(
     kind: draft.kind,
     title,
     date: draft.date,
-    startTime: draft.startTime,
-    endTime: draft.endTime,
+    startTime,
+    endTime,
     location: location ?? undefined,
     note: note ?? undefined,
     url: url ?? undefined,
@@ -421,17 +422,14 @@ export function findOverlappingItems(
   excludeItemId?: string
 ): ItineraryItem[] {
   if (!isValidIsoDate(candidate.date)) return []
-  if (
-    !TIME_PATTERN.test(candidate.startTime) ||
-    !TIME_PATTERN.test(candidate.endTime)
-  ) {
-    return []
-  }
-  if (candidate.endTime <= candidate.startTime) return []
+  const startTime = normalizeTimeInput(candidate.startTime)
+  const endTime = normalizeTimeInput(candidate.endTime)
+  if (!startTime || !endTime || endTime <= startTime) return []
 
+  const normalizedSlot = { date: candidate.date, startTime, endTime }
   return existingItems
     .filter(
-      (item) => item.id !== excludeItemId && slotsOverlap(candidate, item)
+      (item) => item.id !== excludeItemId && slotsOverlap(normalizedSlot, item)
     )
     .sort(compareItineraryItems)
 }

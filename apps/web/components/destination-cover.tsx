@@ -2,9 +2,8 @@ import { cn } from "@workspace/ui/lib/utils"
 
 import { destinationColor } from "@/lib/trip-display"
 
-// Condensed display face for destination names, like a departures board (set up in app/layout).
-export const DESTINATION_FONT =
-  "font-(family-name:--font-display) [font-stretch:75%] font-bold tracking-tight"
+// Bold display styling in Inter for destination names, day stamps and card headings.
+export const DESTINATION_FONT = "font-sans font-bold tracking-tight"
 
 // The coloured block behind a destination's name on trip cards, invitations and the trip page.
 // Each city keeps its own colour; past trips are greyed out. Issue #56 will add city photos, with

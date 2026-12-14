@@ -29,6 +29,11 @@ import {
   CardTitle,
 } from "@workspace/ui/components/card"
 import { Input } from "@workspace/ui/components/input"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@workspace/ui/components/input-group"
 import { Label } from "@workspace/ui/components/label"
 import {
   Popover,
@@ -63,7 +68,7 @@ import {
   TRANSPORT_MODES,
   findOverlappingItems,
   formatOverlapSummary,
-  listTimeOptions,
+  normalizeTimeInput,
   validateItemDraft,
   type ItemDraft,
   type TripDateBounds,
@@ -120,13 +125,20 @@ export function ItineraryItemForm({
   const selectedDate = isoToLocalDate(draft.date)
   const startBound = isoToLocalDate(bounds.startDate)
   const endBound = isoToLocalDate(bounds.endDate)
-  const timeOptions = listTimeOptions([draft.startTime, draft.endTime])
   const overlappingItems = findOverlappingItems(
     { date: draft.date, startTime: draft.startTime, endTime: draft.endTime },
     existingItems,
     mode === "edit" ? itemId : undefined
   )
   const hasConflict = overlappingItems.length > 0
+
+  // Normalizes a valid freeform time ("9:30" or "2:15 pm") to "HH:MM" when leaving the field.
+  function formatTimeOnBlur(key: "startTime" | "endTime") {
+    const normalized = normalizeTimeInput(draft[key])
+    if (normalized && normalized !== draft[key]) {
+      setDraft((current) => ({ ...current, [key]: normalized }))
+    }
+  }
 
   // Updates a single draft field and resets stale errors or conflict confirmation when schedule changes.
   function updateField<K extends keyof ItemDraft>(key: K, value: ItemDraft[K]) {
@@ -285,64 +297,50 @@ export function ItineraryItemForm({
               </Popover>
             </div>
 
-            {/* Radix Select dropdown for start time. */}
+            {/* Freeform start time input (supports HH:MM or 12-hour like "9:30" / "2:15 pm"). */}
             <div className="space-y-2">
               <Label htmlFor="itinerary-start-time">Start time</Label>
-              <Select
-                value={draft.startTime}
-                onValueChange={(value) => updateField("startTime", value)}
-              >
-                <SelectTrigger id="itinerary-start-time" className="w-full">
-                  <span className="inline-flex items-center gap-2 tabular-nums">
-                    <ClockIcon
-                      className="size-3.5 text-muted-foreground"
-                      aria-hidden
-                    />
-                    <SelectValue placeholder="Start time" />
-                  </span>
-                </SelectTrigger>
-                <SelectContent position="popper" className="max-h-64">
-                  {timeOptions.map((time) => (
-                    <SelectItem
-                      key={time}
-                      value={time}
-                      className="tabular-nums"
-                    >
-                      {time}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <InputGroup>
+                <InputGroupAddon>
+                  <ClockIcon aria-hidden />
+                </InputGroupAddon>
+                <InputGroupInput
+                  id="itinerary-start-time"
+                  type="text"
+                  inputMode="text"
+                  value={draft.startTime}
+                  onChange={(event) =>
+                    updateField("startTime", event.target.value)
+                  }
+                  onBlur={() => formatTimeOnBlur("startTime")}
+                  placeholder="09:00 or 9:00 am"
+                  className="font-sans tabular-nums"
+                  required
+                />
+              </InputGroup>
             </div>
 
-            {/* Radix Select dropdown for end time. */}
+            {/* Freeform end time input (supports HH:MM or 12-hour like "14:30" / "2:30 pm"). */}
             <div className="space-y-2">
               <Label htmlFor="itinerary-end-time">End time</Label>
-              <Select
-                value={draft.endTime}
-                onValueChange={(value) => updateField("endTime", value)}
-              >
-                <SelectTrigger id="itinerary-end-time" className="w-full">
-                  <span className="inline-flex items-center gap-2 tabular-nums">
-                    <ClockIcon
-                      className="size-3.5 text-muted-foreground"
-                      aria-hidden
-                    />
-                    <SelectValue placeholder="End time" />
-                  </span>
-                </SelectTrigger>
-                <SelectContent position="popper" className="max-h-64">
-                  {timeOptions.map((time) => (
-                    <SelectItem
-                      key={time}
-                      value={time}
-                      className="tabular-nums"
-                    >
-                      {time}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <InputGroup>
+                <InputGroupAddon>
+                  <ClockIcon aria-hidden />
+                </InputGroupAddon>
+                <InputGroupInput
+                  id="itinerary-end-time"
+                  type="text"
+                  inputMode="text"
+                  value={draft.endTime}
+                  onChange={(event) =>
+                    updateField("endTime", event.target.value)
+                  }
+                  onBlur={() => formatTimeOnBlur("endTime")}
+                  placeholder="10:30 or 10:30 am"
+                  className="font-sans tabular-nums"
+                  required
+                />
+              </InputGroup>
             </div>
           </div>
 

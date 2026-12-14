@@ -1,10 +1,17 @@
 "use client"
 
 // Self-contained shared itinerary section (T4, issue #22 + US-13 overlap alerts).
-// Features departures-board day chapters and a connected chronological timeline of travel artifacts.
+// Supports departures-board day chapters, a connected travel-artifact timeline, and compact day cards.
 
 import { useRef, useState } from "react"
-import { AlertTriangleIcon, PlusIcon } from "lucide-react"
+import {
+  AlertTriangleIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  LayoutGridIcon,
+  ListIcon,
+  PlusIcon,
+} from "lucide-react"
 
 import {
   Alert,
@@ -31,6 +38,7 @@ import {
   removeItemFromList,
   upsertItemInList,
   type ItemDraft,
+  type ItineraryDay,
 } from "@/lib/itinerary-view"
 import type { TripDetails } from "@/lib/trips"
 
@@ -45,10 +53,18 @@ type ActiveForm =
 
 type KindFilter = "all" | ItemKind
 
+const MAX_COMPACT_PREVIEW_ITEMS = 3
+
 const TIMELINE_DOT_STYLES: Record<ItemKind, string> = {
   transport: "bg-primary ring-primary/20",
   lodging: "bg-amber-500 ring-amber-500/20",
   activity: "bg-emerald-600 ring-emerald-600/20",
+}
+
+const COMPACT_DOT_STYLES: Record<ItemKind, string> = {
+  transport: "bg-primary",
+  lodging: "bg-amber-500",
+  activity: "bg-emerald-600",
 }
 
 // Formats an item count with proper singular/plural wording.
@@ -56,9 +72,156 @@ function formatItemCount(count: number): string {
   return count === 1 ? "1 item" : `${count} items`
 }
 
+// Renders a compact summary card for a collapsed day (used in both grid and mixed views).
+function CompactDayCard({
+  day,
+  visibleItems,
+  dayHasConflict,
+  conflictsById,
+  kindFilter,
+  onExpand,
+  onAdd,
+}: {
+  day: ItineraryDay
+  visibleItems: readonly ItineraryItem[]
+  dayHasConflict: boolean
+  conflictsById: Map<string, ItineraryItem[]>
+  kindFilter: KindFilter
+  onExpand: () => void
+  onAdd: () => void
+}) {
+  const dayStamp = day.dayNumber ? formatDayNumber(day.dayNumber) : "—"
+  const dayEyebrow = day.dayNumber ? `Day ${day.dayNumber}` : "Other day"
+  const previewItems = visibleItems.slice(0, MAX_COMPACT_PREVIEW_ITEMS)
+  const hiddenCount = visibleItems.length - previewItems.length
+
+  return (
+    <article
+      className={cn(
+        "flex flex-col justify-between gap-4 border bg-card p-4 transition-all hover:border-foreground/25 hover:shadow-sm",
+        dayHasConflict ? "border-amber-500/70" : "border-border"
+      )}
+    >
+      <div className="space-y-3">
+        {/* Card header: day stamp, date, conflict badge and expand trigger. */}
+        <div className="flex items-start justify-between gap-2">
+          <button
+            type="button"
+            aria-expanded={false}
+            onClick={onExpand}
+            className="group/expand flex min-w-0 flex-1 items-center gap-3 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <span
+              className={cn(
+                DESTINATION_FONT,
+                "text-3xl leading-none text-foreground/90 tabular-nums"
+              )}
+              aria-hidden
+            >
+              {dayStamp}
+            </span>
+            <div className="h-7 w-px shrink-0 bg-border" aria-hidden />
+            <div className="min-w-0 space-y-0.5">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="font-sans text-[11px] font-semibold tracking-[0.18em] text-primary uppercase">
+                  {dayEyebrow}
+                </span>
+                <span className="font-sans text-[10px] text-muted-foreground">
+                  · {formatItemCount(day.items.length)}
+                </span>
+              </div>
+              <p className="truncate text-sm font-medium text-foreground group-hover/expand:text-primary">
+                {day.label}
+              </p>
+            </div>
+          </button>
+
+          <Button
+            type="button"
+            size="icon-xs"
+            variant="ghost"
+            onClick={onExpand}
+            aria-label={`Expand ${dayEyebrow}`}
+          >
+            <ChevronRightIcon className="size-3.5" aria-hidden />
+          </Button>
+        </div>
+
+        {dayHasConflict && (
+          <Badge
+            variant="outline"
+            className="border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300"
+          >
+            <AlertTriangleIcon className="size-3" aria-hidden />
+            Scheduling conflict
+          </Badge>
+        )}
+
+        {/* Compact item preview list (up to 3 items) or empty indicator. */}
+        {previewItems.length > 0 ? (
+          <ul className="space-y-1.5 border-t border-border/60 pt-2.5">
+            {previewItems.map((item) => {
+              const hasClash = conflictsById.has(item.id)
+              return (
+                <li
+                  key={item.id}
+                  className="flex items-center gap-2 text-xs text-foreground"
+                >
+                  <span
+                    aria-hidden
+                    className={cn(
+                      "size-2 shrink-0 rounded-full",
+                      hasClash
+                        ? "bg-amber-500"
+                        : COMPACT_DOT_STYLES[item.kind]
+                    )}
+                  />
+                  <span className="shrink-0 font-sans text-[11px] text-muted-foreground tabular-nums">
+                    {item.startTime}
+                  </span>
+                  <span className="min-w-0 truncate font-medium">
+                    {item.title}
+                  </span>
+                </li>
+              )
+            })}
+            {hiddenCount > 0 && (
+              <li className="ps-4 font-sans text-[11px] text-muted-foreground">
+                +{hiddenCount} more
+              </li>
+            )}
+          </ul>
+        ) : day.items.length > 0 ? (
+          <p className="border-t border-border/60 pt-2.5 text-xs text-muted-foreground">
+            No {ITEM_KIND_LABELS[kindFilter as ItemKind].toLowerCase()} items
+          </p>
+        ) : (
+          <p className="border-t border-border/60 pt-2.5 font-sans text-[11px] tracking-wider text-muted-foreground uppercase">
+            {EMPTY_DAY_LABEL}
+          </p>
+        )}
+      </div>
+
+      {/* Footer actions for expanding or quick-adding to this day. */}
+      <div className="flex items-center justify-between gap-2 border-t border-border/60 pt-2.5">
+        <Button type="button" size="xs" variant="ghost" onClick={onExpand}>
+          Expand day
+        </Button>
+        {day.dayNumber !== null && (
+          <Button type="button" size="xs" variant="outline" onClick={onAdd}>
+            <PlusIcon className="size-3" aria-hidden />
+            Add
+          </Button>
+        )}
+      </div>
+    </article>
+  )
+}
+
 export function ItinerarySection({ trip, initialItems }: Props) {
   const [items, setItems] = useState<ItineraryItem[]>(initialItems)
   const [kindFilter, setKindFilter] = useState<KindFilter>("all")
+  const [collapsedDates, setCollapsedDates] = useState<string[]>([])
   const [activeForm, setActiveForm] = useState<ActiveForm | null>(null)
   const [statusMessage, setStatusMessage] = useState("")
   const formPanelRef = useRef<HTMLDivElement>(null)
@@ -67,6 +230,10 @@ export function ItinerarySection({ trip, initialItems }: Props) {
   const allDays = groupItemsByDay(trip.startDate, trip.endDate, items)
   const conflictsById = findConflictingItemsMap(items)
   const conflictCount = conflictsById.size
+
+  const collapsedSet = new Set(collapsedDates)
+  const allDaysCompact =
+    allDays.length > 0 && allDays.every((day) => collapsedSet.has(day.date))
 
   // Scrolls the form into view when opened from lower down in the timeline.
   function focusFormPanel() {
@@ -78,9 +245,35 @@ export function ItinerarySection({ trip, initialItems }: Props) {
     })
   }
 
+  // Collapses or expands a single day card.
+  function toggleDayCollapsed(date: string) {
+    setCollapsedDates((current) =>
+      current.includes(date)
+        ? current.filter((existing) => existing !== date)
+        : [...current, date]
+    )
+  }
+
+  // Ensures a day is expanded (used when adding/editing an item on a collapsed day).
+  function expandDay(date: string) {
+    setCollapsedDates((current) =>
+      current.filter((existing) => existing !== date)
+    )
+  }
+
+  // Switches between all days compacted into a grid of small cards and all days expanded.
+  function toggleCompactAll() {
+    if (allDaysCompact) {
+      setCollapsedDates([])
+      return
+    }
+    setCollapsedDates(allDays.map((day) => day.date))
+  }
+
   // Opens the form to add a new item, pre-filling the chosen trip day.
   function openAddForm(date: string) {
     setStatusMessage("")
+    expandDay(date)
     setActiveForm({
       mode: "add",
       draft: createEmptyDraft(date),
@@ -92,6 +285,7 @@ export function ItinerarySection({ trip, initialItems }: Props) {
   // Opens the form pre-populated with an existing item for editing (US-10).
   function openEditForm(item: ItineraryItem) {
     setStatusMessage("")
+    expandDay(item.date)
     setActiveForm({
       mode: "edit",
       itemId: item.id,
@@ -101,9 +295,10 @@ export function ItinerarySection({ trip, initialItems }: Props) {
     focusFormPanel()
   }
 
-  // Applies an added or updated item to the list and closes the form.
+  // Applies an added or updated item to the list, reveals its day, and closes the form.
   function handleSaved(saved: ItineraryItem, mode: "add" | "edit") {
     setItems((current) => upsertItemInList(current, saved))
+    expandDay(saved.date)
     setActiveForm(null)
     setStatusMessage(
       mode === "edit"
@@ -123,7 +318,7 @@ export function ItinerarySection({ trip, initialItems }: Props) {
 
   return (
     <section aria-label="Shared itinerary" className="space-y-8">
-      {/* Toolbar: category filter pills and primary Add item action. */}
+      {/* Toolbar: category filter pills, compact/expand toggle and primary Add item action. */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
         <div className="flex flex-wrap items-center gap-2">
           <Button
@@ -150,14 +345,37 @@ export function ItinerarySection({ trip, initialItems }: Props) {
           })}
         </div>
 
-        <Button
-          type="button"
-          size="sm"
-          onClick={() => openAddForm(trip.startDate)}
-        >
-          <PlusIcon className="size-4" aria-hidden />
-          Add item
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {allDays.length > 0 && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={toggleCompactAll}
+            >
+              {allDaysCompact ? (
+                <>
+                  <ListIcon className="size-3.5" aria-hidden />
+                  Expand days
+                </>
+              ) : (
+                <>
+                  <LayoutGridIcon className="size-3.5" aria-hidden />
+                  Compact days
+                </>
+              )}
+            </Button>
+          )}
+
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => openAddForm(trip.startDate)}
+          >
+            <PlusIcon className="size-4" aria-hidden />
+            Add item
+          </Button>
+        </div>
       </div>
 
       {/* Scheduling conflict overview banner when any items overlap (US-13). */}
@@ -196,8 +414,14 @@ export function ItinerarySection({ trip, initialItems }: Props) {
         )}
       </div>
 
-      {/* Departures-board day chapters with connected vertical timeline (US-12). */}
-      <div className="space-y-8">
+      {/* When every day is compacted, display them in a tight multi-column card grid. */}
+      <div
+        className={
+          allDaysCompact
+            ? "grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
+            : "space-y-8"
+        }
+      >
         {allDays.map((day) => {
           const visibleItems =
             kindFilter === "all"
@@ -207,6 +431,23 @@ export function ItinerarySection({ trip, initialItems }: Props) {
           const dayHasConflict = day.items.some((item) =>
             conflictsById.has(item.id)
           )
+          const isCollapsed = collapsedSet.has(day.date)
+
+          if (isCollapsed) {
+            return (
+              <CompactDayCard
+                key={day.date}
+                day={day}
+                visibleItems={visibleItems}
+                dayHasConflict={dayHasConflict}
+                conflictsById={conflictsById}
+                kindFilter={kindFilter}
+                onExpand={() => toggleDayCollapsed(day.date)}
+                onAdd={() => openAddForm(day.date)}
+              />
+            )
+          }
+
           const dayStamp = day.dayNumber ? formatDayNumber(day.dayNumber) : "—"
           const dayEyebrow = day.dayNumber
             ? `Day ${day.dayNumber}`
@@ -218,9 +459,14 @@ export function ItinerarySection({ trip, initialItems }: Props) {
               aria-label={`${dayEyebrow} ${day.label}`}
               className="space-y-4"
             >
-              {/* Swiss editorial day chapter header. */}
+              {/* Swiss editorial day chapter header with per-day collapse toggle. */}
               <div className="flex flex-wrap items-end justify-between gap-4 border-b-2 border-foreground/15 pb-3">
-                <div className="flex items-center gap-4">
+                <button
+                  type="button"
+                  aria-expanded={true}
+                  onClick={() => toggleDayCollapsed(day.date)}
+                  className="group/day flex items-center gap-4 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
                   <span
                     className={cn(
                       DESTINATION_FONT,
@@ -235,10 +481,10 @@ export function ItinerarySection({ trip, initialItems }: Props) {
 
                   <div className="space-y-0.5">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="font-mono text-xs font-semibold tracking-[0.2em] text-primary uppercase">
+                      <h2 className="font-sans text-xs font-semibold tracking-[0.2em] text-primary uppercase">
                         {dayEyebrow}
                       </h2>
-                      <span className="font-mono text-[11px] text-muted-foreground">
+                      <span className="font-sans text-[11px] text-muted-foreground">
                         · {formatItemCount(day.items.length)}
                       </span>
                       {dayHasConflict && (
@@ -251,23 +497,36 @@ export function ItinerarySection({ trip, initialItems }: Props) {
                         </Badge>
                       )}
                     </div>
-                    <p className="text-base font-medium text-foreground">
+                    <p className="text-base font-medium text-foreground group-hover/day:text-primary">
                       {day.label}
                     </p>
                   </div>
-                </div>
+                </button>
 
-                {day.dayNumber !== null && (
+                <div className="flex items-center gap-1.5">
                   <Button
                     type="button"
                     size="xs"
-                    variant="outline"
-                    onClick={() => openAddForm(day.date)}
+                    variant="ghost"
+                    onClick={() => toggleDayCollapsed(day.date)}
+                    aria-label={`Compact ${dayEyebrow}`}
                   >
-                    <PlusIcon className="size-3" aria-hidden />
-                    Add to Day {day.dayNumber}
+                    <ChevronDownIcon className="size-3.5" aria-hidden />
+                    Compact
                   </Button>
-                )}
+
+                  {day.dayNumber !== null && (
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      onClick={() => openAddForm(day.date)}
+                    >
+                      <PlusIcon className="size-3" aria-hidden />
+                      Add to Day {day.dayNumber}
+                    </Button>
+                  )}
+                </div>
               </div>
 
               {/* Chronological timeline of travel artifact cards. */}
@@ -285,10 +544,10 @@ export function ItinerarySection({ trip, initialItems }: Props) {
                       >
                         {/* Desktop time rail and connecting spine. */}
                         <div className="relative hidden flex-col items-end pe-5 pt-4 md:flex">
-                          <span className="font-mono text-xs font-semibold text-foreground tabular-nums">
+                          <span className="font-sans text-xs font-semibold text-foreground tabular-nums">
                             {item.startTime}
                           </span>
-                          <span className="font-mono text-[10px] text-muted-foreground tabular-nums">
+                          <span className="font-sans text-[10px] text-muted-foreground tabular-nums">
                             {item.endTime}
                           </span>
 
@@ -351,7 +610,7 @@ export function ItinerarySection({ trip, initialItems }: Props) {
                 </div>
               ) : (
                 <div className="flex flex-wrap items-center justify-between gap-3 border border-dashed border-border bg-muted/15 px-5 py-6">
-                  <p className="font-mono text-xs tracking-wider text-muted-foreground uppercase">
+                  <p className="font-sans text-xs tracking-wider text-muted-foreground uppercase">
                     {EMPTY_DAY_LABEL}
                   </p>
                   {day.dayNumber !== null && (

@@ -128,7 +128,7 @@ function ConflictRibbon({
     <div className="flex items-start gap-2 border-b border-amber-500/35 bg-amber-500/12 px-4 py-2 text-xs font-medium text-amber-900 dark:text-amber-200">
       <AlertTriangleIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
       <p className="min-w-0 break-words">
-        <span className="font-mono tracking-wider uppercase">Overlap:</span>{" "}
+        <span className="font-sans tracking-wider uppercase">Overlap:</span>{" "}
         Clashes with {formatOverlapSummary(overlappingItems)}
       </p>
     </div>
@@ -178,7 +178,7 @@ function CardFooterBar({
             href={item.url}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 border border-border bg-muted/50 px-2 py-0.5 font-mono text-[11px] font-medium text-foreground transition-colors hover:border-primary hover:text-primary"
+            className="inline-flex items-center gap-1 border border-border bg-muted/50 px-2 py-0.5 font-sans text-[11px] font-medium text-foreground transition-colors hover:border-primary hover:text-primary"
           >
             Booking / link
             <ArrowUpRightIcon className="size-3" aria-hidden />
@@ -326,14 +326,14 @@ export function ItineraryItemCard({
           <div className="flex min-w-0 flex-col justify-between gap-4 p-4 sm:p-5">
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold tracking-[0.18em] text-primary uppercase">
+                <span className="inline-flex items-center gap-1.5 font-sans text-[11px] font-semibold tracking-[0.18em] text-primary uppercase">
                   <TransportModeIcon
                     mode={item.transportMode}
                     className="size-3.5"
                   />
                   Transit pass · {modeLabel}
                 </span>
-                <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                <span className="font-sans text-[11px] text-muted-foreground tabular-nums">
                   LEG #{stopTag}
                 </span>
               </div>
@@ -385,7 +385,7 @@ export function ItineraryItemCard({
               )}
 
               {item.note && (
-                <p className="border-s-2 border-primary/40 bg-muted/40 px-3 py-2 font-mono text-xs whitespace-pre-wrap break-words text-muted-foreground">
+                <p className="border-s-2 border-primary/40 bg-muted/40 px-3 py-2 font-sans text-xs whitespace-pre-wrap break-words text-muted-foreground">
                   {item.note}
                 </p>
               )}
@@ -408,7 +408,7 @@ export function ItineraryItemCard({
 
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-1">
               <div>
-                <p className="font-mono text-[10px] tracking-[0.2em] text-muted-foreground uppercase">
+                <p className="font-sans text-[10px] tracking-[0.2em] text-muted-foreground uppercase">
                   Depart
                 </p>
                 <p
@@ -421,7 +421,7 @@ export function ItineraryItemCard({
                 </p>
               </div>
               <div>
-                <p className="font-mono text-[10px] tracking-[0.2em] text-muted-foreground uppercase">
+                <p className="font-sans text-[10px] tracking-[0.2em] text-muted-foreground uppercase">
                   Arrive
                 </p>
                 <p
@@ -437,7 +437,7 @@ export function ItineraryItemCard({
 
             <div className="space-y-2.5">
               {duration && (
-                <div className="inline-flex items-center gap-1 border border-border bg-background px-2 py-0.5 font-mono text-[11px] font-medium text-foreground tabular-nums">
+                <div className="inline-flex items-center gap-1 border border-border bg-background px-2 py-0.5 font-sans text-[11px] font-medium text-foreground tabular-nums">
                   <ClockIcon className="size-3 text-primary" aria-hidden />
                   {duration}
                 </div>
@@ -485,12 +485,12 @@ export function ItineraryItemCard({
               <div className="flex flex-wrap items-center gap-2">
                 <Badge
                   variant="outline"
-                  className="border-amber-600/35 bg-amber-500/12 font-mono text-[10px] tracking-[0.18em] text-amber-800 uppercase dark:text-amber-300"
+                  className="border-amber-600/35 bg-amber-500/12 font-sans text-[10px] tracking-[0.18em] text-amber-800 uppercase dark:text-amber-300"
                 >
                   <BedDoubleIcon className="size-3" aria-hidden />
                   Stay folio
                 </Badge>
-                <span className="inline-flex items-center gap-1 font-mono text-[11px] text-amber-700/80 dark:text-amber-300/80">
+                <span className="inline-flex items-center gap-1 font-sans text-[11px] text-amber-700/80 dark:text-amber-300/80">
                   <KeyRoundIcon className="size-3" aria-hidden />
                   KEY #{stopTag}
                 </span>
@@ -508,11 +508,11 @@ export function ItineraryItemCard({
 
             {/* Hotel keycard time & duration stamp block. */}
             <div className="shrink-0 border border-amber-600/30 bg-background/80 px-3 py-2 text-end">
-              <p className="font-mono text-xs font-semibold text-foreground tabular-nums">
+              <p className="font-sans text-xs font-semibold text-foreground tabular-nums">
                 {formatTimeRange(item.startTime, item.endTime)}
               </p>
               {duration && (
-                <p className="font-mono text-[10px] tracking-wider text-muted-foreground uppercase tabular-nums">
+                <p className="font-sans text-[10px] tracking-wider text-muted-foreground uppercase tabular-nums">
                   {duration} window
                 </p>
               )}
@@ -530,7 +530,7 @@ export function ItineraryItemCard({
           )}
 
           {item.note && (
-            <div className="flex items-start gap-2 border-s-2 border-amber-500/60 bg-muted/40 px-3 py-2 font-mono text-xs text-muted-foreground">
+            <div className="flex items-start gap-2 border-s-2 border-amber-500/60 bg-muted/40 px-3 py-2 font-sans text-xs text-muted-foreground">
               <StickyNoteIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
               <p className="min-w-0 whitespace-pre-wrap break-words">
                 {item.note}
@@ -555,12 +555,12 @@ export function ItineraryItemCard({
             <div className="flex flex-wrap items-center gap-2">
               <Badge
                 variant="outline"
-                className="border-emerald-600/35 bg-emerald-500/10 font-mono text-[10px] tracking-[0.18em] text-emerald-800 uppercase dark:text-emerald-300"
+                className="border-emerald-600/35 bg-emerald-500/10 font-sans text-[10px] tracking-[0.18em] text-emerald-800 uppercase dark:text-emerald-300"
               >
                 <CompassIcon className="size-3" aria-hidden />
                 Activity
               </Badge>
-              <span className="font-mono text-[11px] tracking-widest text-muted-foreground uppercase tabular-nums">
+              <span className="font-sans text-[11px] tracking-widest text-muted-foreground uppercase tabular-nums">
                 Stop {stopTag}
               </span>
             </div>
@@ -576,12 +576,12 @@ export function ItineraryItemCard({
           </div>
 
           <div className="flex shrink-0 flex-col items-end gap-0.5 border border-border bg-muted/40 px-3 py-1.5">
-            <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-foreground tabular-nums">
+            <span className="inline-flex items-center gap-1.5 font-sans text-xs font-semibold text-foreground tabular-nums">
               <ClockIcon className="size-3 text-emerald-600" aria-hidden />
               {formatTimeRange(item.startTime, item.endTime)}
             </span>
             {duration && (
-              <span className="font-mono text-[10px] tracking-wider text-muted-foreground uppercase tabular-nums">
+              <span className="font-sans text-[10px] tracking-wider text-muted-foreground uppercase tabular-nums">
                 {duration}
               </span>
             )}
