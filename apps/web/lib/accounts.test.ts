@@ -153,7 +153,7 @@ describe("logOut", () => {
   it("reports a sign-out error", async () => {
     supabase.auth.signOut.mockResolvedValue({ error: { message: "network" } } as never)
 
-    expect(await logOut()).toEqual({ ok: false, error: "network" })
+    expect(await logOut()).toEqual({ ok: false, error: "Something went wrong. Please try again." })
   })
 })
 
@@ -174,7 +174,7 @@ describe("deleteAccount", () => {
   it("passes on other database errors", async () => {
     supabase.rpc.mockResolvedValue({ data: null, error: { code: "XX000", message: "boom" } })
 
-    expect(await deleteAccount()).toEqual({ ok: false, error: "boom" })
+    expect(await deleteAccount()).toEqual({ ok: false, error: "Something went wrong. Please try again." })
   })
 })
 

@@ -155,6 +155,19 @@ describe("addItem", () => {
 
     expect(await addItem(TRIP, flight)).toEqual({ ok: false, error: message })
   })
+
+  it.each([
+    { code: "23514", message: 'new row violates check constraint "itinerary_items_title_check"' },
+    { code: "XX000", message: "permission denied for table itinerary_items" },
+  ])("hides other database errors %#", async (error) => {
+    asMember()
+    supabase.from.mockReturnValueOnce(fakeQuery({ error }))
+
+    expect(await addItem(TRIP, flight)).toEqual({
+      ok: false,
+      error: "Something went wrong. Please try again.",
+    })
+  })
 })
 
 describe("updateItem", () => {
@@ -214,7 +227,7 @@ describe("deleteItem", () => {
   it("passes on database errors", async () => {
     supabase.from.mockReturnValueOnce(fakeQuery({ error: { message: "timeout" } }))
 
-    expect(await deleteItem(ITEM)).toEqual({ ok: false, error: "timeout" })
+    expect(await deleteItem(ITEM)).toEqual({ ok: false, error: "Something went wrong. Please try again." })
   })
 })
 
@@ -240,6 +253,6 @@ describe("listItems", () => {
     asMember()
     supabase.from.mockReturnValueOnce(fakeQuery({ error: { message: "timeout" } }))
 
-    expect(await listItems(TRIP)).toEqual({ ok: false, error: "timeout" })
+    expect(await listItems(TRIP)).toEqual({ ok: false, error: "Something went wrong. Please try again." })
   })
 })

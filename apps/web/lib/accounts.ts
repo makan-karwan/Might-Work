@@ -4,7 +4,7 @@
 // Supabase Auth stores the password (hashed) and keeps the session in cookies, so the user stays
 // logged in between pages. The database creates the profile (name, email) on registration.
 
-import { cleanText, failure, NOT_LOGGED_IN, success, type Result } from "@/lib/result"
+import { cleanText, failure, NOT_LOGGED_IN, success, unexpectedError, type Result } from "@/lib/result"
 import { createClient } from "@/lib/supabase/server"
 
 // `needsSetup` is true for someone who joined from an invitation email and has not yet chosen
@@ -74,7 +74,7 @@ export async function logIn(input: { email: string; password: string }): Promise
 export async function logOut(): Promise<Result> {
   const supabase = await createClient()
   const { error } = await supabase.auth.signOut()
-  return error ? failure(error.message) : success(null)
+  return error ? unexpectedError(error) : success(null)
 }
 
 // US-03: delete the account. The database removes the login, the name and email (NFR-04) and the
@@ -82,7 +82,7 @@ export async function logOut(): Promise<Result> {
 export async function deleteAccount(): Promise<Result> {
   const supabase = await createClient()
   const { error } = await supabase.rpc("delete_account")
-  if (error) return failure(error.code === "42501" ? NOT_LOGGED_IN : error.message)
+  if (error) return error.code === "42501" ? failure(NOT_LOGGED_IN) : unexpectedError(error)
 
   // The login no longer exists, so only clear the session cookies in this browser.
   await supabase.auth.signOut({ scope: "local" })

@@ -4,7 +4,7 @@
 // Any member can change any item. Overlapping items are allowed (the page warns, US-13), and every
 // change is recorded in the change log by the database.
 
-import { cleanText, failure, success, type Result } from "@/lib/result"
+import { cleanText, failure, success, unexpectedError, type Result } from "@/lib/result"
 import { createClient } from "@/lib/supabase/server"
 import { isId, requireTripMember } from "@/lib/trip-access"
 
@@ -78,7 +78,7 @@ export async function addItem(tripId: string, input: ItemInput): Promise<Result<
     .select(ITEM_COLUMNS)
     .single()
 
-  return error ? failure(explain(error)) : success(toItem(data))
+  return error ? explain(error) : success(toItem(data))
 }
 
 // US-10: change an item's details (all fields are replaced with `input`).
@@ -95,7 +95,7 @@ export async function updateItem(itemId: string, input: ItemInput): Promise<Resu
     .select(ITEM_COLUMNS)
     .maybeSingle()
 
-  if (error) return failure(explain(error))
+  if (error) return explain(error)
   return data ? success(toItem(data)) : failure(ITEM_NOT_FOUND)
 }
 
@@ -111,7 +111,7 @@ export async function deleteItem(itemId: string): Promise<Result> {
     .select("id")
     .maybeSingle()
 
-  if (error) return failure(error.message)
+  if (error) return unexpectedError(error)
   return data ? success(null) : failure(ITEM_NOT_FOUND)
 }
 
@@ -128,7 +128,7 @@ export async function listItems(tripId: string): Promise<Result<ItineraryItem[]>
     .order("item_date", { ascending: true })
     .order("start_time", { ascending: true })
 
-  if (error) return failure(error.message)
+  if (error) return unexpectedError(error)
   return success(data.map(toItem))
 }
 
@@ -206,10 +206,12 @@ function isWebLink(value: string): boolean {
   }
 }
 
-// A refused change means the item is not on one of the user's trips. Other errors, such as the
-// database's "The date must be within the trip dates (...)", explain themselves.
-function explain(error: { code?: string; message: string }): string {
-  return error.code === "42501" ? ITEM_NOT_FOUND : error.message
+// A refused change means the item is not on one of the user's trips. The database's own
+// "The date must be within the trip dates (...)" is shown as it is; anything else is unexpected.
+function explain<T>(error: { code?: string; message: string }): Result<T> {
+  if (error.code === "42501") return failure(ITEM_NOT_FOUND)
+  if (error.code === "23514" && error.message.startsWith("The ")) return failure(error.message)
+  return unexpectedError(error)
 }
 
 type ItemRow = {

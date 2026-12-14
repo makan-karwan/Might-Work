@@ -90,6 +90,6 @@ describe("listChangeLog", () => {
   it("passes on database errors", async () => {
     memberThen({ data: null, error: { message: "timeout" } })
 
-    expect(await listChangeLog(TRIP)).toEqual({ ok: false, error: "timeout" })
+    expect(await listChangeLog(TRIP)).toEqual({ ok: false, error: "Something went wrong. Please try again." })
   })
 })

@@ -4,7 +4,7 @@
 // the user is not on simply finds nothing. These helpers turn that into one clear answer for every
 // trip feature: "Trip not found", whether the trip does not exist or belongs to another group.
 
-import { failure, NOT_LOGGED_IN, success, type Result } from "@/lib/result"
+import { failure, NOT_LOGGED_IN, success, unexpectedError, type Result } from "@/lib/result"
 import type { createClient } from "@/lib/supabase/server"
 
 type Supabase = Awaited<ReturnType<typeof createClient>>
@@ -42,6 +42,6 @@ export async function requireTripMember(
     .eq("user_id", userId)
     .maybeSingle()
 
-  if (error) return failure(error.message)
+  if (error) return unexpectedError(error)
   return data ? success({ userId, tripId }) : failure(TRIP_NOT_FOUND)
 }

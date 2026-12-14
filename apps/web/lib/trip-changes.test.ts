@@ -107,7 +107,7 @@ describe("getTripChanges", () => {
   it("passes on an error reading the log", async () => {
     logEntries(null, { message: "timeout" })
 
-    expect(await getTripChanges(TRIP, 1)).toEqual({ ok: false, error: "timeout" })
+    expect(await getTripChanges(TRIP, 1)).toEqual({ ok: false, error: "Something went wrong. Please try again." })
   })
 
   it("passes on an error reading a changed list", async () => {
