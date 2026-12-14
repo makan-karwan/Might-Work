@@ -51,6 +51,9 @@ function AccountsForm() {
     setMessage("")
     setIsSubmitting(true)
 
+    // Keep the button disabled while we leave the page, so a second click can't submit again.
+    let isLeaving = false
+
     try {
       if (isLogin) {
         const result = await logIn({ email, password })
@@ -60,6 +63,7 @@ function AccountsForm() {
           return
         }
 
+        isLeaving = true
         router.push("/")
         return
       }
@@ -78,11 +82,12 @@ function AccountsForm() {
         return
       }
 
+      isLeaving = true
       router.push("/")
     } catch {
       setError("Something went wrong. Please try again.")
     } finally {
-      setIsSubmitting(false)
+      if (!isLeaving) setIsSubmitting(false)
     }
   }
 
