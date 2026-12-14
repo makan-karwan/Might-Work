@@ -10,7 +10,6 @@ import { Button } from "@workspace/ui/components/button"
 import { BackLink } from "@/components/back-link"
 import { ItinerarySection } from "@/components/itinerary/itinerary-section"
 import { InviteMembersDialog } from "@/components/trip/invite-members-dialog"
-import { MembersSection } from "@/components/trip/members-section"
 import { TripHeader } from "@/components/trip/trip-header"
 import { TripMembershipAction } from "@/components/trip/trip-membership-action"
 import { listTripInvitations } from "@/lib/invitations"
@@ -74,6 +73,7 @@ export default async function TripPage({ params }: Props) {
                   <InviteMembersDialog
                     trip={trip.data}
                     currentUserId={user.id}
+                    invitations={invitations}
                   />
                 }
               />
@@ -85,7 +85,6 @@ export default async function TripPage({ params }: Props) {
               </Alert>
             )}
           </div>
-          <MembersSection trip={trip.data} invitations={invitations} currentUserId={user.id} />
         </div>
       ) : (
         <Alert variant="destructive">
