@@ -21,6 +21,7 @@ import { Spinner } from "@workspace/ui/components/spinner"
 import { CitySearch } from "@/components/trips/city-search"
 import { DatePicker } from "@/components/trips/date-picker"
 import { earliestStartDate } from "@/lib/dates"
+import type { City } from "@/lib/destinations"
 import { MY_TRIPS_PATH, tripPath } from "@/lib/paths"
 import { safeCall } from "@/lib/safe-call"
 import {
@@ -47,11 +48,12 @@ const ALL_TOUCHED: Record<FormField, boolean> = {
 // The Create a trip form (US-05). The Create trip button only becomes enabled once a destination
 // from the city search (US-04) and valid dates are chosen. As in the P4 sequence diagram (step 9),
 // the new trip is then shown in My Trips with status Draft, and the creator is its organizer; the
-// confirmation offers to open it to invite people (US-06).
-export function CreateTripForm() {
+// confirmation offers to open it to invite people (US-06). `initialDestination` is the city someone
+// already chose on the home page.
+export function CreateTripForm({ initialDestination }: { initialDestination: City | null }) {
   const router = useRouter()
   const [today] = useState(earliestStartDate)
-  const [form, setForm] = useState<NewTripForm>(EMPTY_FORM)
+  const [form, setForm] = useState<NewTripForm>({ ...EMPTY_FORM, destination: initialDestination })
   const [touched, setTouched] = useState<Partial<Record<FormField, boolean>>>({})
   const [noMatchFor, setNoMatchFor] = useState<string | null>(null)
   const [serverError, setServerError] = useState<string | null>(null)

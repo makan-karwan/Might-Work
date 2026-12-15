@@ -7,6 +7,7 @@ import type {
   TransportMode,
 } from "@/lib/itinerary"
 import { cleanText, failure, success, type Result } from "@/lib/result"
+import { INVALID_LINK, isWebLink } from "@/lib/web-link"
 
 export const ITEM_KINDS: readonly ItemKind[] = [
   "activity",
@@ -79,6 +80,7 @@ export type ItemDraft = {
   transportMode: TransportMode
   from: string
   to: string
+  checkOutDate: string
 }
 
 export type TripDateBounds = {
@@ -261,16 +263,6 @@ export function groupItemsByDay(
   })
 }
 
-// Allows only http(s) URLs so unsafe schemes are never saved or rendered as links (US-14).
-export function isSafeHttpUrl(value: string): boolean {
-  try {
-    const { protocol } = new URL(value)
-    return protocol === "http:" || protocol === "https:"
-  } catch {
-    return false
-  }
-}
-
 // Creates a blank form draft pre-filled with the selected trip date.
 export function createEmptyDraft(defaultDate: string): ItemDraft {
   return {
@@ -285,6 +277,7 @@ export function createEmptyDraft(defaultDate: string): ItemDraft {
     transportMode: "flight",
     from: "",
     to: "",
+    checkOutDate: "",
   }
 }
 
@@ -302,6 +295,7 @@ export function draftFromItem(item: ItineraryItem): ItemDraft {
     transportMode: item.transportMode ?? "flight",
     from: item.from ?? "",
     to: item.to ?? "",
+    checkOutDate: item.checkOutDate ?? "",
   }
 }
 
@@ -324,6 +318,26 @@ function validateTransportFields(
   }
 
   return success({ transportMode: draft.transportMode, from, to })
+}
+
+// Checks the check-out date that a "lodging" item also needs (US-09).
+function validateCheckOutDate(
+  draft: ItemDraft,
+  bounds: TripDateBounds
+): Result<Pick<ItemInput, "checkOutDate">> {
+  if (!isValidIsoDate(draft.checkOutDate)) {
+    return failure("Choose a check-out date.")
+  }
+  if (draft.checkOutDate < draft.date) {
+    return failure("The check-out date cannot be before the check-in date.")
+  }
+  if (draft.checkOutDate > bounds.endDate) {
+    return failure(
+      `The check-out date must be within the trip dates (${bounds.startDate} to ${bounds.endDate}).`
+    )
+  }
+
+  return success({ checkOutDate: draft.checkOutDate })
 }
 
 // Validates a form draft against US-09, US-10 and US-14 rules before calling the server action.
@@ -368,8 +382,8 @@ export function validateItemDraft(
   }
 
   const url = cleanText(draft.url)
-  if (url && !isSafeHttpUrl(url)) {
-    return failure("The link must start with http:// or https://.")
+  if (url && !isWebLink(url)) {
+    return failure(INVALID_LINK)
   }
 
   const note = cleanText(draft.note)
@@ -384,12 +398,15 @@ export function validateItemDraft(
     url: url ?? undefined,
   }
 
-  if (draft.kind !== "transport") return success(baseInput)
+  if (draft.kind === "activity") return success(baseInput)
 
-  const transport = validateTransportFields(draft)
-  if (!transport.ok) return transport
+  const details =
+    draft.kind === "transport"
+      ? validateTransportFields(draft)
+      : validateCheckOutDate(draft, bounds)
+  if (!details.ok) return details
 
-  return success({ ...baseInput, ...transport.data })
+  return success({ ...baseInput, ...details.data })
 }
 
 // Inserts or replaces a saved item in the list while preserving chronological order.
@@ -432,6 +449,15 @@ export function findOverlappingItems(
       (item) => item.id !== excludeItemId && slotsOverlap(normalizedSlot, item)
     )
     .sort(compareItineraryItems)
+}
+
+// True when the member has been warned about every one of these overlaps, so the item can be saved. An
+// overlap that turned up after the warning still needs its own warning (US-13).
+export function areOverlapsConfirmed(
+  overlaps: readonly ItineraryItem[],
+  warnedItemIds: readonly string[]
+): boolean {
+  return overlaps.every((item) => warnedItemIds.includes(item.id))
 }
 
 // Maps each conflicting item id to the other items it overlaps on the same day.

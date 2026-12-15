@@ -2,7 +2,7 @@
 begin;
 \ir _setup.psql
 
-select plan(30);
+select plan(36);
 
 -- Adding
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000b', 'bob@example.com');
@@ -78,6 +78,43 @@ select throws_ok(
   '23514', null,
   'Only transport items have a form of transport'
 );
+
+-- Lodging also records a check-out date (US-09). The trip is 30 to 40 days from now.
+select lives_ok(
+  $$ insert into public.itinerary_items (id, trip_id, kind, title, item_date, start_time, end_time, check_out_date)
+     values ('30000000-0000-0000-0000-000000000006', '10000000-0000-0000-0000-000000000001', 'lodging', 'Hotel',
+             current_date + 31, '14:00', '15:00', current_date + 34) $$,
+  'A member can add lodging with a check-out date'
+);
+select lives_ok(
+  $$ update public.itinerary_items set check_out_date = current_date + 40
+     where id = '30000000-0000-0000-0000-000000000006' $$,
+  'The check-out date can be changed, up to the last day of the trip'
+);
+select throws_ok(
+  $$ update public.itinerary_items set check_out_date = current_date + 30
+     where id = '30000000-0000-0000-0000-000000000006' $$,
+  '23514', null,
+  'The check-out date cannot be before the check-in date'
+);
+select throws_like(
+  $$ update public.itinerary_items set check_out_date = current_date + 41
+     where id = '30000000-0000-0000-0000-000000000006' $$,
+  'The check-out date must be within the trip dates%',
+  'The check-out date cannot be after the trip ends'
+);
+select throws_ok(
+  $$ insert into public.itinerary_items (trip_id, kind, title, item_date, start_time, end_time, check_out_date)
+     values ('10000000-0000-0000-0000-000000000001', 'activity', 'Tour', current_date + 31, '14:00', '15:00',
+             current_date + 32) $$,
+  '23514', null,
+  'Only lodging has a check-out date'
+);
+select lives_ok(
+  $$ update public.itinerary_items set check_out_date = null where id = '30000000-0000-0000-0000-000000000006' $$,
+  'Lodging without a check-out date, saved before it existed, stays valid'
+);
+delete from public.itinerary_items where id = '30000000-0000-0000-0000-000000000006';
 
 -- Dates must be within the trip (30 to 40 days from now).
 select throws_ok(

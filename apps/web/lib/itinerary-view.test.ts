@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import type { ItineraryItem } from "@/lib/itinerary"
 
 import {
+  areOverlapsConfirmed,
   EMPTY_DAY_LABEL,
   MAX_TEXT_LENGTH,
   MAX_TITLE_LENGTH,
@@ -18,7 +19,6 @@ import {
   formatTimeRange,
   formatTripDateRange,
   groupItemsByDay,
-  isSafeHttpUrl,
   isValidIsoDate,
   listTripDates,
   normalizeTimeInput,
@@ -46,6 +46,7 @@ function makeItem(overrides: Partial<ItineraryItem> = {}): ItineraryItem {
     transportMode: null,
     from: null,
     to: null,
+    checkOutDate: null,
     addedBy: { id: "u1", name: "Alice" },
     createdAt: "2026-12-11T10:00:00Z",
     updatedAt: "2026-12-11T10:00:00Z",
@@ -187,16 +188,6 @@ describe("compareItineraryItems and groupItemsByDay", () => {
   })
 })
 
-describe("isSafeHttpUrl", () => {
-  it("accepts http and https URLs and rejects unsafe or malformed strings", () => {
-    expect(isSafeHttpUrl("https://example.com/booking")).toBe(true)
-    expect(isSafeHttpUrl("http://example.com")).toBe(true)
-    expect(isSafeHttpUrl("javascript:alert(1)")).toBe(false)
-    expect(isSafeHttpUrl("ftp://example.com/file")).toBe(false)
-    expect(isSafeHttpUrl("not a url")).toBe(false)
-  })
-})
-
 describe("draft helpers", () => {
   it("builds an empty draft and converts existing items into editable drafts", () => {
     expect(createEmptyDraft("2027-01-10")).toEqual({
@@ -211,6 +202,7 @@ describe("draft helpers", () => {
       transportMode: "flight",
       from: "",
       to: "",
+      checkOutDate: "",
     })
 
     const sparseItem = makeItem({
@@ -245,6 +237,74 @@ describe("draft helpers", () => {
   })
 })
 
+describe("check-out date (US-09)", () => {
+  const hotel: ItemDraft = {
+    ...createEmptyDraft("2027-01-10"),
+    kind: "lodging",
+    title: "Hotel",
+    checkOutDate: "2027-01-12",
+  }
+
+  it.each(["2027-01-10", "2027-01-12"])("accepts %s, from check-in to the last day", (date) => {
+    const result = validateItemDraft({ ...hotel, checkOutDate: date }, TRIP_BOUNDS)
+
+    expect(result.ok && result.data.checkOutDate).toBe(date)
+  })
+
+  it.each([
+    ["", "Choose a check-out date."],
+    ["2027-02-30", "Choose a check-out date."],
+    ["2027-01-13", "The check-out date must be within the trip dates (2027-01-10 to 2027-01-12)."],
+  ])("refuses %j", (checkOutDate, error) => {
+    expect(validateItemDraft({ ...hotel, checkOutDate }, TRIP_BOUNDS)).toEqual({ ok: false, error })
+  })
+
+  it("refuses a check-out before the check-in", () => {
+    const draft = { ...hotel, date: "2027-01-11", checkOutDate: "2027-01-10" }
+
+    expect(validateItemDraft(draft, TRIP_BOUNDS)).toEqual({
+      ok: false,
+      error: "The check-out date cannot be before the check-in date.",
+    })
+  })
+
+  it("is filled in when lodging is edited", () => {
+    const item = makeItem({ kind: "lodging", checkOutDate: "2027-01-12" })
+
+    expect(draftFromItem(item).checkOutDate).toBe("2027-01-12")
+  })
+})
+
+describe("notes and links in the form (US-14)", () => {
+  const draft = draftFromItem(makeItem())
+
+  it("keeps a changed note and link", () => {
+    const result = validateItemDraft(
+      { ...draft, note: "Bring tickets", url: "https://example.org/new" },
+      TRIP_BOUNDS
+    )
+
+    expect(result.ok && result.data).toMatchObject({
+      note: "Bring tickets",
+      url: "https://example.org/new",
+    })
+  })
+
+  it("removes a note and link that were cleared", () => {
+    const result = validateItemDraft({ ...draft, note: "  ", url: "" }, TRIP_BOUNDS)
+
+    expect(result.ok && result.data.note).toBeUndefined()
+    expect(result.ok && result.data.url).toBeUndefined()
+  })
+
+  it("refuses an incomplete link", () => {
+    expect(validateItemDraft({ ...draft, url: "https:example.org" }, TRIP_BOUNDS)).toEqual({
+      ok: false,
+      error: "Enter a full web link, such as https://example.com.",
+    })
+  })
+})
+
 describe("validateItemDraft", () => {
   const validActivity: ItemDraft = {
     kind: "activity",
@@ -258,6 +318,7 @@ describe("validateItemDraft", () => {
     transportMode: "flight",
     from: "ignored",
     to: "ignored",
+    checkOutDate: "ignored",
   }
 
   it("validates activity and lodging drafts and omits transport fields", () => {
@@ -283,6 +344,7 @@ describe("validateItemDraft", () => {
           location: "  ",
           note: "",
           url: "",
+          checkOutDate: "2027-01-11",
         },
         TRIP_BOUNDS
       )
@@ -297,6 +359,7 @@ describe("validateItemDraft", () => {
         location: undefined,
         note: undefined,
         url: undefined,
+        checkOutDate: "2027-01-11",
       },
     })
   })
@@ -375,7 +438,7 @@ describe("validateItemDraft", () => {
     ],
     [
       { ...validActivity, url: "javascript:alert(1)" },
-      "The link must start with http:// or https://.",
+      "Enter a full web link, such as https://example.com.",
     ],
     [
       { ...validActivity, kind: "transport", transportMode: "rocket" as never },
@@ -436,6 +499,29 @@ describe("list mutation helpers", () => {
     expect(removeItemFromList(replaced, "i1").map((item) => item.id)).toEqual([
       "i2",
     ])
+  })
+})
+
+describe("confirming overlaps with Save anyway (US-13)", () => {
+  const museum = makeItem({ id: "museum" })
+  const lunch = makeItem({ id: "lunch" })
+
+  it("needs no confirmation without overlaps", () => {
+    expect(areOverlapsConfirmed([], [])).toBe(true)
+  })
+
+  it("asks first, and saves once the member was warned", () => {
+    expect(areOverlapsConfirmed([museum], [])).toBe(false)
+    expect(areOverlapsConfirmed([museum], ["museum"])).toBe(true)
+  })
+
+  it("asks again when another member adds a new overlap after the warning", () => {
+    expect(areOverlapsConfirmed([museum, lunch], ["museum"])).toBe(false)
+    expect(areOverlapsConfirmed([museum, lunch], ["museum", "lunch"])).toBe(true)
+  })
+
+  it("does not ask again when an overlap is gone", () => {
+    expect(areOverlapsConfirmed([museum], ["museum", "lunch"])).toBe(true)
   })
 })
 

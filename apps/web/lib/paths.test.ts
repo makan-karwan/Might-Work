@@ -8,7 +8,10 @@ import {
   itineraryPath,
   loginPath,
   MY_TRIPS_PATH,
+  newTripPath,
+  parseCityId,
   safeNextPath,
+  tripIdFromPath,
   tripPath,
 } from "./paths"
 
@@ -33,6 +36,44 @@ describe("page paths", () => {
   it("builds the full invitation link to send", () => {
     expect(invitationUrl("https://rebaz.test", ID)).toBe(`https://rebaz.test/invitations/${ID}`)
   })
+})
+
+describe("tripIdFromPath", () => {
+  it.each([
+    [`/trips/${ID}`, ID],
+    [`/trips/${ID}/itinerary`, ID],
+    ["/trips/nonsense", "nonsense"],
+    ["/trips", null],
+    ["/trips/new", null],
+    ["/api/trips/1/changes", null],
+    ["/", null],
+  ])("reads %s", (pathname, expected) => {
+    expect(tripIdFromPath(pathname)).toBe(expected)
+  })
+})
+
+describe("newTripPath", () => {
+  it("remembers the chosen city, also through the log-in page", () => {
+    expect(newTripPath(5)).toBe("/trips/new?city=5")
+    expect(loginPath(newTripPath(5))).toBe("/accounts?next=%2Ftrips%2Fnew%3Fcity%3D5")
+  })
+
+  it("works without a city", () => {
+    expect(newTripPath(null)).toBe("/trips/new")
+  })
+})
+
+describe("parseCityId", () => {
+  it("reads the city id", () => {
+    expect(parseCityId("5")).toBe(5)
+  })
+
+  it.each([undefined, "", "abc", "-1", "1.5", ["5", "6"], "99999999999999999999"])(
+    "ignores %j",
+    (value) => {
+      expect(parseCityId(value)).toBeNull()
+    }
+  )
 })
 
 describe("loginPath", () => {

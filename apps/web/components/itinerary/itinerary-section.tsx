@@ -50,7 +50,7 @@ type Props = {
 
 type ActiveForm =
   | { mode: "add"; draft: ItemDraft; formKey: string }
-  | { mode: "edit"; itemId: string; draft: ItemDraft; formKey: string }
+  | { mode: "edit"; itemId: string; itemVersion: string; draft: ItemDraft; formKey: string }
 
 type KindFilter = "all" | ItemKind
 
@@ -313,6 +313,7 @@ export function ItinerarySection({
     setActiveForm({
       mode: "edit",
       itemId: item.id,
+      itemVersion: item.updatedAt,
       draft: draftFromItem(item),
       formKey: `edit-${item.id}-${item.updatedAt}`,
     })
@@ -433,8 +434,10 @@ export function ItinerarySection({
             existingItems={items}
             mode={activeForm.mode}
             itemId={activeForm.mode === "edit" ? activeForm.itemId : undefined}
+            itemVersion={activeForm.mode === "edit" ? activeForm.itemVersion : undefined}
             initialDraft={activeForm.draft}
             onSaved={handleSaved}
+            onItemsLoaded={setItems}
             onCancel={() => setActiveForm(null)}
           />
         )}

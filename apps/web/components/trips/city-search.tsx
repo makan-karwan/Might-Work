@@ -16,6 +16,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@workspace/ui/component
 import { Spinner } from "@workspace/ui/components/spinner"
 import { cn } from "@workspace/ui/lib/utils"
 
+import { CityPhoto } from "@/components/trips/city-photo"
 import { PICKER_TRIGGER } from "@/components/trips/picker-trigger"
 import { searchCities, type City } from "@/lib/destinations"
 import { safeCall } from "@/lib/safe-call"
@@ -31,8 +32,8 @@ type Search =
   | { status: "found"; cities: City[] }
   | { status: "failed"; message: string }
 
-// The destination picker on Create a trip (US-04): a shadcn combobox that searches the city list
-// as the person types and shows up to six matches with their country.
+// The destination picker on the home page and Create a trip (US-04): a shadcn combobox that searches
+// the city list as the person types and shows up to six matches with their photo and country.
 export function CitySearch({
   id,
   value,
@@ -164,7 +165,7 @@ export function CitySearch({
                     data-checked={value?.id === city.id}
                     onSelect={() => pick(city)}
                   >
-                    <MapPinIcon aria-hidden />
+                    <CityPhoto city={city} className="size-10 shrink-0" />
                     <span>{city.city}</span>
                     <span className="text-muted-foreground group-data-[selected=true]/command-item:text-foreground">
                       {city.country}

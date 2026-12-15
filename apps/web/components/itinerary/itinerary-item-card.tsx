@@ -52,12 +52,13 @@ import {
 } from "@/lib/itinerary"
 import {
   TRANSPORT_MODE_LABELS,
+  formatDayHeading,
   formatDayNumber,
   formatDuration,
   formatOverlapSummary,
   formatTimeRange,
-  isSafeHttpUrl,
 } from "@/lib/itinerary-view"
+import { isWebLink } from "@/lib/web-link"
 
 type Props = {
   item: ItineraryItem
@@ -157,7 +158,7 @@ function CardFooterBar({
   setDeleteError: (value: string) => void
   onConfirmDelete: (event: MouseEvent<HTMLButtonElement>) => void
 }) {
-  const hasSafeUrl = Boolean(item.url && isSafeHttpUrl(item.url))
+  const hasSafeUrl = Boolean(item.url && isWebLink(item.url))
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-3">
@@ -506,14 +507,22 @@ export function ItineraryItemCard({
               </h3>
             </div>
 
-            {/* Hotel keycard time & duration stamp block. */}
-            <div className="shrink-0 border border-amber-600/30 bg-background/80 px-3 py-2 text-end">
+            {/* Hotel keycard check-in time and check-out date stamp block. */}
+            <div className="shrink-0 space-y-0.5 border border-amber-600/30 bg-background/80 px-3 py-2 text-end">
               <p className="font-sans text-xs font-semibold text-foreground tabular-nums">
                 {formatTimeRange(item.startTime, item.endTime)}
               </p>
               {duration && (
                 <p className="font-sans text-[10px] tracking-wider text-muted-foreground uppercase tabular-nums">
                   {duration} window
+                </p>
+              )}
+              {item.checkOutDate && (
+                <p className="text-xs text-foreground">
+                  Check-out{" "}
+                  <time dateTime={item.checkOutDate} className="font-semibold">
+                    {formatDayHeading(item.checkOutDate)}
+                  </time>
                 </p>
               )}
             </div>

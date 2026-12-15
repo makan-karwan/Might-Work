@@ -119,6 +119,7 @@ Trips and invitations (T3, issue #20), the itinerary (T4, issue #22) and expense
 
 | Page | What it shows |
 | --- | --- |
+| `/` | For visitors: search for a city before logging in (US-04). Anyone logged in goes to My trips |
 | `/trips` | My trips (US-08): every trip you belong to, and the invitations waiting for you (US-07) |
 | `/trips/new` | Create a trip (US-05), with the city search (US-04) |
 | `/trips/<id>` | Overview of one trip: its itinerary, and Invite members for the organizer (US-06) |
@@ -127,12 +128,15 @@ Trips and invitations (T3, issue #20), the itinerary (T4, issue #22) and expense
 | `/invitations` | Your invitations. The invitation email leads here, and new users choose a name and password first |
 | `/invitations/<id>` | One invitation, with Accept (US-07). This is the link people are sent |
 
-The three trip pages share the tabs in `components/trip/trip-nav.tsx`: add new trip pages there.
-
-`/` opens My trips. Anyone who is not logged in is sent to `/accounts?next=<page>`. After logging in
+On every other page, anyone who is not logged in is sent to `/accounts?next=<page>`. After logging in
 or registering, the accounts page goes to `safeNextPath(next)` from `apps/web/lib/paths.ts`, so people
 come back to the invitation they opened (US-07), also when they have to confirm their email first.
 `safeNextPath` only allows pages on this site.
+
+The three trip pages share the tabs in `components/trip/trip-nav.tsx`: add new trip pages there.
+
+Opening a trip you are not on, or one that does not exist, answers with HTTP 403 and "Trip not found"
+(NFR-03). `apps/web/lib/supabase/proxy.ts` decides this before the page starts loading.
 
 The pages use shadcn/ui components from the registry (in `packages/ui/src/components`).
 

@@ -230,6 +230,7 @@ export type Database = {
         Row: {
           created_at: string
           arrive_at: string | null
+          check_out_date: string | null
           created_by: string | null
           depart_from: string | null
           end_time: string
@@ -249,6 +250,7 @@ export type Database = {
         Insert: {
           created_at?: string
           arrive_at?: string | null
+          check_out_date?: string | null
           created_by?: string | null
           depart_from?: string | null
           end_time: string
@@ -267,6 +269,7 @@ export type Database = {
         Update: {
           created_at?: string
           arrive_at?: string | null
+          check_out_date?: string | null
           created_by?: string | null
           depart_from?: string | null
           end_time?: string

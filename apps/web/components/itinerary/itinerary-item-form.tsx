@@ -6,10 +6,10 @@ import { useState, type FormEvent } from "react"
 import {
   AlertTriangleIcon,
   BedDoubleIcon,
-  CalendarIcon,
   ClockIcon,
   CompassIcon,
   PlaneIcon,
+  UsersIcon,
   XIcon,
 } from "lucide-react"
 
@@ -19,7 +19,6 @@ import {
   AlertTitle,
 } from "@workspace/ui/components/alert"
 import { Button } from "@workspace/ui/components/button"
-import { Calendar } from "@workspace/ui/components/calendar"
 import {
   Card,
   CardAction,
@@ -36,11 +35,6 @@ import {
 } from "@workspace/ui/components/input-group"
 import { Label } from "@workspace/ui/components/label"
 import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@workspace/ui/components/popover"
-import {
   Select,
   SelectContent,
   SelectItem,
@@ -48,17 +42,18 @@ import {
   SelectValue,
 } from "@workspace/ui/components/select"
 import { Textarea } from "@workspace/ui/components/textarea"
-import { cn } from "@workspace/ui/lib/utils"
 
-import { PICKER_TRIGGER } from "@/components/trips/picker-trigger"
-import { formatLongDate, isoToLocalDate, localDateToIso } from "@/lib/dates"
+import { TripDateField } from "@/components/itinerary/trip-date-field"
 import {
   addItem,
+  listItems,
   updateItem,
+  type ItemInput,
   type ItemKind,
   type ItineraryItem,
   type TransportMode,
 } from "@/lib/itinerary"
+import { mergeDrafts, type FieldClash } from "@/lib/item-merge"
 import {
   ITEM_KIND_LABELS,
   ITEM_KINDS,
@@ -66,6 +61,8 @@ import {
   MAX_TITLE_LENGTH,
   TRANSPORT_MODE_LABELS,
   TRANSPORT_MODES,
+  areOverlapsConfirmed,
+  draftFromItem,
   findOverlappingItems,
   formatOverlapSummary,
   normalizeTimeInput,
@@ -80,8 +77,12 @@ type Props = {
   existingItems: readonly ItineraryItem[]
   mode: "add" | "edit"
   itemId?: string
+  // The edited item's `updatedAt` when the form was opened.
+  itemVersion?: string
   initialDraft: ItemDraft
   onSaved: (item: ItineraryItem, mode: "add" | "edit") => void
+  // The trip's latest items, loaded again before saving, so the page can show them.
+  onItemsLoaded: (items: ItineraryItem[]) => void
   onCancel: () => void
 }
 
@@ -98,6 +99,7 @@ const LOCATION_PLACEHOLDERS: Record<ItemKind, string> = {
 }
 
 const SAVE_FALLBACK_ERROR = "Could not save the item. Please try again."
+const ITEM_DELETED_ERROR = "Another member has deleted this item, so it can no longer be changed."
 
 // Renders the matching icon for each itinerary item category.
 function KindIcon({ kind }: { kind: ItemKind }) {
@@ -112,25 +114,30 @@ export function ItineraryItemForm({
   existingItems,
   mode,
   itemId,
+  itemVersion = "",
   initialDraft,
   onSaved,
+  onItemsLoaded,
   onCancel,
 }: Props) {
   const [draft, setDraft] = useState<ItemDraft>(initialDraft)
-  const [dateOpen, setDateOpen] = useState(false)
-  const [conflictAcknowledged, setConflictAcknowledged] = useState(false)
+  // The saved item the member's changes are based on.
+  const [opened, setOpened] = useState({ draft: initialDraft, version: itemVersion })
+  // Set once another member's changes were added to the form: the fields both of them changed.
+  const [mergedClashes, setMergedClashes] = useState<FieldClash[] | null>(null)
+  // The overlapping items the member was warned about when they last pressed save (US-13).
+  const [warnedItemIds, setWarnedItemIds] = useState<string[]>([])
   const [error, setError] = useState("")
   const [isSubmitting, setIsSubmitting] = useState(false)
 
-  const selectedDate = isoToLocalDate(draft.date)
-  const startBound = isoToLocalDate(bounds.startDate)
-  const endBound = isoToLocalDate(bounds.endDate)
+  const editedItemId = mode === "edit" ? itemId : undefined
   const overlappingItems = findOverlappingItems(
     { date: draft.date, startTime: draft.startTime, endTime: draft.endTime },
     existingItems,
-    mode === "edit" ? itemId : undefined
+    editedItemId
   )
   const hasConflict = overlappingItems.length > 0
+  const conflictAcknowledged = hasConflict && areOverlapsConfirmed(overlappingItems, warnedItemIds)
 
   // Normalizes a valid freeform time ("9:30" or "2:15 pm") to "HH:MM" when leaving the field.
   function formatTimeOnBlur(key: "startTime" | "endTime") {
@@ -145,11 +152,42 @@ export function ItineraryItemForm({
     setDraft((current) => ({ ...current, [key]: value }))
     if (error) setError("")
     if (key === "date" || key === "startTime" || key === "endTime") {
-      setConflictAcknowledged(false)
+      setWarnedItemIds([])
     }
   }
 
-  // Validates the draft locally, warns on overlaps before saving, then calls addItem or updateItem.
+  // Adds what another member has saved since the form was opened, so the member can look at it before
+  // saving their own changes on top (US-10, US-14).
+  function addOthersChanges(current: ItineraryItem) {
+    const theirs = draftFromItem(current)
+    const merged = mergeDrafts(opened.draft, draft, theirs)
+    setDraft(merged.draft)
+    setMergedClashes(merged.clashes)
+    setOpened({ draft: theirs, version: current.updatedAt })
+    setWarnedItemIds([])
+  }
+
+  // Compares the form with the trip's latest items, because another member may have changed the plan
+  // since it was opened. False when the member has to look at something first, which the form shows.
+  function isReadyToSave(input: ItemInput, latestItems: readonly ItineraryItem[]): boolean {
+    const current = latestItems.find((item) => item.id === editedItemId)
+    if (editedItemId && !current) {
+      setError(ITEM_DELETED_ERROR)
+      return false
+    }
+    if (current && current.updatedAt !== opened.version) {
+      addOthersChanges(current)
+      return false
+    }
+
+    const overlaps = findOverlappingItems(input, latestItems, editedItemId)
+    if (areOverlapsConfirmed(overlaps, warnedItemIds)) return true
+
+    setWarnedItemIds(overlaps.map((item) => item.id))
+    return false
+  }
+
+  // Validates the draft locally, checks it against the latest items, then calls addItem or updateItem.
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
@@ -159,19 +197,22 @@ export function ItineraryItemForm({
       return
     }
 
-    if (hasConflict && !conflictAcknowledged) {
-      setConflictAcknowledged(true)
-      return
-    }
-
     setError("")
+    setMergedClashes(null)
     setIsSubmitting(true)
 
     try {
-      const result =
-        mode === "edit" && itemId
-          ? await updateItem(itemId, checked.data)
-          : await addItem(tripId, checked.data)
+      const latest = await listItems(tripId)
+      if (!latest.ok) {
+        setError(latest.error)
+        return
+      }
+      onItemsLoaded(latest.data)
+      if (!isReadyToSave(checked.data, latest.data)) return
+
+      const result = editedItemId
+        ? await updateItem(editedItemId, checked.data, opened.version)
+        : await addItem(tripId, checked.data)
 
       if (!result.ok) {
         setError(result.error)
@@ -254,48 +295,14 @@ export function ItineraryItemForm({
           </div>
 
           <div className="grid gap-4 sm:grid-cols-3">
-            {/* Radix Popover + Calendar date picker constrained to the trip's dates. */}
-            <div className="space-y-2">
-              <Label htmlFor="itinerary-date">Date</Label>
-              <Popover open={dateOpen} onOpenChange={setDateOpen}>
-                <PopoverTrigger asChild>
-                  <Button
-                    id="itinerary-date"
-                    type="button"
-                    variant="outline"
-                    data-empty={!selectedDate}
-                    className={cn(PICKER_TRIGGER, "justify-start")}
-                  >
-                    <CalendarIcon aria-hidden />
-                    <span>
-                      {selectedDate
-                        ? formatLongDate(draft.date)
-                        : "Pick a date"}
-                    </span>
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent align="start" className="w-auto p-0">
-                  <Calendar
-                    mode="single"
-                    required
-                    selected={selectedDate}
-                    defaultMonth={selectedDate ?? startBound}
-                    startMonth={startBound}
-                    endMonth={endBound}
-                    disabled={
-                      startBound && endBound
-                        ? { before: startBound, after: endBound }
-                        : undefined
-                    }
-                    onSelect={(day) => {
-                      updateField("date", localDateToIso(day))
-                      setDateOpen(false)
-                    }}
-                    autoFocus
-                  />
-                </PopoverContent>
-              </Popover>
-            </div>
+            <TripDateField
+              id="itinerary-date"
+              label={draft.kind === "lodging" ? "Check-in date" : "Date"}
+              value={draft.date}
+              earliest={bounds.startDate}
+              latest={bounds.endDate}
+              onChange={(date) => updateField("date", date)}
+            />
 
             {/* Freeform start time input (supports HH:MM or 12-hour like "9:30" / "2:15 pm"). */}
             <div className="space-y-2">
@@ -343,6 +350,20 @@ export function ItineraryItemForm({
               </InputGroup>
             </div>
           </div>
+
+          {/* Lodging also needs the day the group leaves (US-09). */}
+          {draft.kind === "lodging" && (
+            <div className="grid gap-4 border border-border bg-muted/30 p-4 sm:grid-cols-3">
+              <TripDateField
+                id="itinerary-check-out-date"
+                label="Check-out date"
+                value={draft.checkOutDate}
+                earliest={draft.date}
+                latest={bounds.endDate}
+                onChange={(date) => updateField("checkOutDate", date)}
+              />
+            </div>
+          )}
 
           {/* Transport-specific route fields required when kind is transport. */}
           {draft.kind === "transport" && (
@@ -434,9 +455,31 @@ export function ItineraryItemForm({
               rows={3}
               value={draft.note}
               onChange={(event) => updateField("note", event.target.value)}
-              placeholder="Booking reference, check-out details, or reminders (optional)"
+              placeholder="Booking reference or reminders (optional)"
             />
           </div>
+
+          {mergedClashes && (
+            <Alert>
+              <UsersIcon />
+              <AlertTitle>Another member changed this item</AlertTitle>
+              <AlertDescription>
+                <p>Their changes are now in the form too. Check the item, then save again.</p>
+                {mergedClashes.length > 0 && (
+                  <>
+                    <p>You both changed these, and the form has your version:</p>
+                    <ul className="list-disc ps-5">
+                      {mergedClashes.map(({ label, theirs }) => (
+                        <li key={label} className="break-words">
+                          {label}: {theirs ? `they wrote “${theirs}”` : "they removed it"}
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+              </AlertDescription>
+            </Alert>
+          )}
 
           {hasConflict && (
             <Alert className="border-amber-500/40 bg-amber-500/10 text-amber-900 after:bg-amber-500 dark:text-amber-200">
@@ -469,7 +512,7 @@ export function ItineraryItemForm({
             <Button type="submit" disabled={isSubmitting}>
               {isSubmitting
                 ? "Saving..."
-                : hasConflict && conflictAcknowledged
+                : conflictAcknowledged
                   ? "Save anyway"
                   : mode === "edit"
                     ? "Save changes"
