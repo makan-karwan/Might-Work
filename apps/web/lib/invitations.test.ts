@@ -115,7 +115,7 @@ describe("inviteToTrip", () => {
       { code: "23505", message: "This person is already a member of the trip" },
       "This person is already a member of the trip.",
     ],
-    [{ code: "XX000", message: "boom" }, "boom"],
+    [{ code: "XX000", message: "boom" }, "Something went wrong. Please try again."],
   ])("explains database error %#", async (error, message) => {
     supabase.rpc.mockResolvedValue({ data: null, error })
 
@@ -158,7 +158,7 @@ describe("listTripInvitations", () => {
       .mockReturnValueOnce(fakeQuery({ data: { user_id: "u1" } }))
       .mockReturnValueOnce(fakeQuery({ error: { message: "timeout" } }))
 
-    expect(await listTripInvitations(TRIP)).toEqual({ ok: false, error: "timeout" })
+    expect(await listTripInvitations(TRIP)).toEqual({ ok: false, error: "Something went wrong. Please try again." })
   })
 })
 
@@ -179,7 +179,7 @@ describe("listMyInvitations", () => {
     logIn()
     supabase.rpc.mockResolvedValue({ data: null, error: { message: "timeout" } })
 
-    expect(await listMyInvitations()).toEqual({ ok: false, error: "timeout" })
+    expect(await listMyInvitations()).toEqual({ ok: false, error: "Something went wrong. Please try again." })
   })
 })
 
@@ -214,7 +214,7 @@ describe("getInvitation", () => {
     logIn()
     supabase.rpc.mockResolvedValue({ data: null, error: { message: "timeout" } })
 
-    expect(await getInvitation(INVITE)).toEqual({ ok: false, error: "timeout" })
+    expect(await getInvitation(INVITE)).toEqual({ ok: false, error: "Something went wrong. Please try again." })
   })
 })
 
@@ -233,7 +233,7 @@ describe("acceptInvitation", () => {
   it.each([
     [{ code: "P0002", message: "Invitation not found" }, "Invitation not found"],
     [{ code: "42501", message: "denied" }, "You need to log in first."],
-    [{ code: "XX000", message: "boom" }, "boom"],
+    [{ code: "XX000", message: "boom" }, "Something went wrong. Please try again."],
   ])("explains database error %#", async (error, message) => {
     supabase.rpc.mockResolvedValue({ data: null, error })
 
