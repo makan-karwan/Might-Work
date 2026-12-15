@@ -7,8 +7,23 @@ export const NEW_TRIP_PATH = "/trips/new"
 export const INVITATIONS_PATH = "/invitations"
 export const NO_ACCESS_PATH = "/no-access"
 
+// The query parameter of NEW_TRIP_PATH that says which city was already chosen.
+const CITY_PARAM = "city"
+
 // Any address works as the base: it is only used to read a relative path, never to visit it.
 const PARSE_BASE = "https://rebaz.invalid"
+
+// Create a trip, with the destination already filled in when a city was chosen (US-04, US-05).
+export function newTripPath(cityId: number | null): string {
+  return cityId === null ? NEW_TRIP_PATH : `${NEW_TRIP_PATH}?${CITY_PARAM}=${cityId}`
+}
+
+// The city id in NEW_TRIP_PATH's ?city=, or null when it is missing or not a number.
+export function parseCityId(value: unknown): number | null {
+  if (typeof value !== "string" || !/^\d+$/.test(value)) return null
+  const id = Number(value)
+  return Number.isSafeInteger(id) ? id : null
+}
 
 // The page for one trip.
 export function tripPath(tripId: string): string {

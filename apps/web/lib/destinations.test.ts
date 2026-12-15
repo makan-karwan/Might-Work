@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { createClient } from "@/lib/supabase/server"
 import { fakeQuery, fakeSupabase, type FakeSupabase } from "@/lib/testing/fake-supabase"
 
-import { searchCities } from "./destinations"
+import { getCity, searchCities } from "./destinations"
 
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }))
 
@@ -12,19 +12,23 @@ let supabase: FakeSupabase
 beforeEach(() => {
   supabase = fakeSupabase()
   vi.mocked(createClient).mockResolvedValue(supabase as never)
-  supabase.auth.getUser.mockResolvedValue({ data: { user: { id: "u1" } }, error: null })
 })
 
-const city = (id: number, name: string, country = "X") => ({ id, city: name, country })
+const city = (id: number, name: string, country = "X", image_url: string | null = null) => ({
+  id,
+  city: name,
+  country,
+  image_url,
+})
 
 describe("searchCities", () => {
-  it('suggests Istanbul, Türkiye for "ist"', async () => {
-    const query = fakeQuery({ data: [city(5, "Istanbul", "Türkiye")] })
+  it('suggests Istanbul, Türkiye with its photo for "ist"', async () => {
+    const query = fakeQuery({ data: [city(5, "Istanbul", "Türkiye", "/cities/istanbul.jpg")] })
     supabase.from.mockReturnValueOnce(query)
 
     expect(await searchCities(" ist ")).toEqual({
       ok: true,
-      data: [{ id: 5, city: "Istanbul", country: "Türkiye" }],
+      data: [{ id: 5, city: "Istanbul", country: "Türkiye", imageUrl: "/cities/istanbul.jpg" }],
     })
     expect(supabase.from).toHaveBeenCalledWith("destinations")
     expect(query.calls).toContainEqual(["ilike", ["city", "%ist%"]])
@@ -75,15 +79,45 @@ describe("searchCities", () => {
     expect(supabase.from).not.toHaveBeenCalled()
   })
 
-  it("asks a visitor to log in", async () => {
-    supabase.auth.getUser.mockResolvedValue({ data: { user: null }, error: null })
+  it("also works for a visitor who is not logged in", async () => {
+    supabase.from.mockReturnValueOnce(fakeQuery({ data: [city(7, "Erbil", "Iraq")] }))
 
-    expect(await searchCities("ist")).toEqual({ ok: false, error: "You need to log in first." })
+    expect(await searchCities("erb")).toEqual({
+      ok: true,
+      data: [{ id: 7, city: "Erbil", country: "Iraq", imageUrl: null }],
+    })
+    expect(supabase.auth.getUser).not.toHaveBeenCalled()
   })
 
   it("passes on database errors", async () => {
     supabase.from.mockReturnValueOnce(fakeQuery({ error: { message: "timeout" } }))
 
     expect(await searchCities("ist")).toEqual({ ok: false, error: "Something went wrong. Please try again." })
+  })
+})
+
+describe("getCity", () => {
+  it("gives the city", async () => {
+    const query = fakeQuery({ data: city(5, "Istanbul", "Türkiye", "/cities/istanbul.jpg") })
+    supabase.from.mockReturnValueOnce(query)
+
+    expect(await getCity(5)).toEqual({
+      id: 5,
+      city: "Istanbul",
+      country: "Türkiye",
+      imageUrl: "/cities/istanbul.jpg",
+    })
+    expect(query.calls).toContainEqual(["eq", ["id", 5]])
+  })
+
+  it("gives nothing when there is no such city", async () => {
+    supabase.from.mockReturnValueOnce(fakeQuery({ data: null }))
+
+    expect(await getCity(999)).toBeNull()
+  })
+
+  it.each([NaN, 1.5, "5; drop table", undefined])("does not look up %s", async (id) => {
+    expect(await getCity(id as never)).toBeNull()
+    expect(supabase.from).not.toHaveBeenCalled()
   })
 })

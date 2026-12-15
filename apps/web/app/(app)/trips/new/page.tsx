@@ -10,14 +10,20 @@ import {
 
 import { BackLink } from "@/components/back-link"
 import { CreateTripForm } from "@/components/trips/create-trip-form"
-import { MY_TRIPS_PATH, NEW_TRIP_PATH } from "@/lib/paths"
+import { getCity } from "@/lib/destinations"
+import { MY_TRIPS_PATH, newTripPath, parseCityId } from "@/lib/paths"
 import { requireUser } from "@/lib/session"
 
 export const metadata: Metadata = { title: "New trip" }
 
-// Create a trip (US-05) to a destination found with the city search (US-04).
-export default async function NewTripPage() {
-  await requireUser(NEW_TRIP_PATH)
+type Props = { searchParams: Promise<{ city?: string | string[] }> }
+
+// Create a trip (US-05) to a destination found with the city search (US-04). A city chosen on the
+// home page is already filled in, also when the person had to log in first.
+export default async function NewTripPage({ searchParams }: Props) {
+  const cityId = parseCityId((await searchParams).city)
+  await requireUser(newTripPath(cityId))
+  const city = cityId === null ? null : await getCity(cityId)
 
   return (
     <div className="mx-auto flex w-full max-w-xl flex-col gap-4">
@@ -33,7 +39,7 @@ export default async function NewTripPage() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <CreateTripForm />
+          <CreateTripForm initialDestination={city} />
         </CardContent>
       </Card>
     </div>
