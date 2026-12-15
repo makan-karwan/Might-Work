@@ -12,9 +12,10 @@ import { ItinerarySection } from "@/components/itinerary/itinerary-section"
 import { InviteMembersDialog } from "@/components/trip/invite-members-dialog"
 import { TripHeader } from "@/components/trip/trip-header"
 import { TripMembershipAction } from "@/components/trip/trip-membership-action"
+import { TripNav } from "@/components/trip/trip-nav"
 import { listTripInvitations } from "@/lib/invitations"
 import { listItems } from "@/lib/itinerary"
-import { MY_TRIPS_PATH, tripPath } from "@/lib/paths"
+import { itineraryPath, MY_TRIPS_PATH, tripPath } from "@/lib/paths"
 import { requireUser } from "@/lib/session"
 import { TRIP_NOT_FOUND } from "@/lib/trip-access"
 import { getTrip } from "@/lib/trips"
@@ -51,6 +52,7 @@ export default async function TripPage({ params }: Props) {
           <TripMembershipAction trip={trip.data} currentUserId={user.id} />
         )}
       </div>
+      <TripNav />
       {trip.ok ? (
         <div className="flex flex-col gap-8">
           <TripHeader trip={trip.data} />
@@ -60,7 +62,7 @@ export default async function TripPage({ params }: Props) {
                 Itinerary
               </h2>
               <Button asChild size="xs" variant="outline">
-                <Link href={`${tripPath(trip.data.id)}/itinerary`}>
+                <Link href={itineraryPath(trip.data.id)}>
                   Open full itinerary view
                 </Link>
               </Button>

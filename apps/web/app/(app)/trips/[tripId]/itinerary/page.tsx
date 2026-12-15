@@ -1,27 +1,22 @@
 import type { Metadata } from "next"
-import Link from "next/link"
-import { notFound, redirect } from "next/navigation"
+import { notFound } from "next/navigation"
 import { cache } from "react"
-import {
-  ArrowLeftIcon,
-  CalendarDaysIcon,
-  MapPinIcon,
-  UsersIcon,
-} from "lucide-react"
+import { CalendarDaysIcon, MapPinIcon, UsersIcon } from "lucide-react"
 
 import {
   Alert,
   AlertDescription,
   AlertTitle,
 } from "@workspace/ui/components/alert"
-import { Button } from "@workspace/ui/components/button"
 
+import { BackLink } from "@/components/back-link"
 import { ItinerarySection } from "@/components/itinerary/itinerary-section"
 import { InviteMembersDialog } from "@/components/trip/invite-members-dialog"
-import { getCurrentUser } from "@/lib/accounts"
+import { TripNav } from "@/components/trip/trip-nav"
 import { loadItineraryPageData } from "@/lib/itinerary-page"
 import { formatTripDateRange, listTripDates } from "@/lib/itinerary-view"
-import { NOT_LOGGED_IN } from "@/lib/result"
+import { itineraryPath, MY_TRIPS_PATH } from "@/lib/paths"
+import { requireUser } from "@/lib/session"
 import { TRIP_NOT_FOUND } from "@/lib/trip-access"
 import type { TripStatus } from "@/lib/trips"
 
@@ -49,19 +44,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: `${heading} – Itinerary` }
 }
 
-// Shared trip itinerary page (T4, issue #22: US-09, US-10, US-11, US-12, US-14).
+// Shared trip itinerary page (T4, issue #22: US-09, US-10, US-11, US-12, US-14). A visitor logs in
+// first and then comes back here.
 export default async function TripItineraryPage({ params }: Props) {
   const { tripId } = await params
-  const [result, user] = await Promise.all([
-    loadItinerary(tripId),
-    getCurrentUser(),
-  ])
+  const user = await requireUser(itineraryPath(tripId))
+  const result = await loadItinerary(tripId)
 
   if (!result.ok) {
-    if (result.error === NOT_LOGGED_IN) {
-      const next = `/trips/${encodeURIComponent(tripId)}/itinerary`
-      redirect(`/accounts?next=${encodeURIComponent(next)}`)
-    }
     if (result.error === TRIP_NOT_FOUND) notFound()
     return <ItineraryLoadError message={result.error} />
   }
@@ -73,17 +63,10 @@ export default async function TripItineraryPage({ params }: Props) {
     trip.memberCount === 1 ? "1 member" : `${trip.memberCount} members`
 
   return (
-    <main className="min-h-svh bg-muted/40 px-4 py-8 sm:px-6">
-      <div className="mx-auto max-w-5xl space-y-6">
-        <div className="flex items-center justify-between gap-4">
-          <Button asChild variant="ghost" size="sm" className="-ms-4">
-            <Link href={`/trips/${encodeURIComponent(trip.id)}`}>
-              <ArrowLeftIcon className="size-3.5" aria-hidden />
-              Back to trip
-            </Link>
-          </Button>
-        </div>
-
+    <div className="flex flex-col gap-6">
+      <BackLink href={MY_TRIPS_PATH}>My trips</BackLink>
+      <TripNav />
+      <div className="space-y-6">
         {/* Trip summary banner above the shared itinerary. */}
         <header className="space-y-3 border border-border bg-card p-6 shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -125,26 +108,24 @@ export default async function TripItineraryPage({ params }: Props) {
         <ItinerarySection
           trip={trip}
           initialItems={items}
-          toolbarActions={
-            user ? (
-              <InviteMembersDialog trip={trip} currentUserId={user.id} />
-            ) : null
-          }
+          toolbarActions={<InviteMembersDialog trip={trip} currentUserId={user.id} />}
         />
       </div>
-    </main>
+    </div>
   )
 }
 
 function ItineraryLoadError({ message }: { message: string }) {
   return (
-    <main className="mx-auto max-w-xl space-y-4 px-4 py-12 sm:px-6">
+    <div className="flex flex-col gap-6">
+      <BackLink href={MY_TRIPS_PATH}>My trips</BackLink>
+      <TripNav />
       <Alert variant="destructive">
         <AlertTitle role="heading" aria-level={1}>
           Itinerary unavailable
         </AlertTitle>
         <AlertDescription>{message}</AlertDescription>
       </Alert>
-    </main>
+    </div>
   )
 }

@@ -6,6 +6,8 @@ import { defineConfig } from "vitest/config"
 const FULL_COVERAGE = 100
 
 export default defineConfig({
+  // Lets a test render a component. Next.js needs "preserve" in tsconfig.json, which Vitest cannot run.
+  oxc: { jsx: { runtime: "automatic" } },
   resolve: {
     alias: { "@": fileURLToPath(new URL(".", import.meta.url)) },
   },

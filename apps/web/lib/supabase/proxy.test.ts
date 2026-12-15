@@ -93,7 +93,7 @@ describe("updateSession", () => {
       expect(from).toHaveBeenCalledWith("trip_members")
     })
 
-    it.each([`/trips/${TRIP}`, `/trips/${TRIP}/itinerary`])(
+    it.each([`/trips/${TRIP}`, `/trips/${TRIP}/itinerary`, `/trips/${TRIP}/expenses`])(
       "shows the 403 page to someone who is not on the trip (%s)",
       async (path) => {
         from.mockReturnValueOnce(fakeQuery({ data: null }))
