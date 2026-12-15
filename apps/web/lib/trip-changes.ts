@@ -10,7 +10,7 @@ import { listChangeLog, type ChangeLogEntry } from "@/lib/change-log"
 import { listExpenses, type Expense } from "@/lib/expenses"
 import { listTripInvitations, type TripInvitation } from "@/lib/invitations"
 import { listItems, type ItineraryItem } from "@/lib/itinerary"
-import { failure, success, type Result } from "@/lib/result"
+import { failure, success, unexpectedError, type Result } from "@/lib/result"
 import { createClient } from "@/lib/supabase/server"
 import { requireTripMember } from "@/lib/trip-access"
 import { getTrip, type TripMember } from "@/lib/trips"
@@ -53,7 +53,7 @@ export async function getTripChanges(tripId: string, after?: number): Promise<Re
   else query = query.limit(1)
 
   const { data: entries, error } = await query
-  if (error) return failure(error.message)
+  if (error) return unexpectedError(error)
 
   const cursor = entries[0]?.id ?? after ?? 0
   if (after === undefined || entries.length === 0) return success({ cursor })

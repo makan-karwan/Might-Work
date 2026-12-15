@@ -84,6 +84,6 @@ describe("searchCities", () => {
   it("passes on database errors", async () => {
     supabase.from.mockReturnValueOnce(fakeQuery({ error: { message: "timeout" } }))
 
-    expect(await searchCities("ist")).toEqual({ ok: false, error: "timeout" })
+    expect(await searchCities("ist")).toEqual({ ok: false, error: "Something went wrong. Please try again." })
   })
 })
