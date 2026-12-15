@@ -130,6 +130,9 @@ or registering, the accounts page goes to `safeNextPath(next)` from `apps/web/li
 come back to the invitation they opened (US-07), also when they have to confirm their email first.
 `safeNextPath` only allows pages on this site.
 
+Opening a trip you are not on, or one that does not exist, answers with HTTP 403 and "Trip not found"
+(NFR-03). `apps/web/lib/supabase/proxy.ts` decides this before the page starts loading.
+
 The pages use shadcn/ui components from the registry (in `packages/ui/src/components`).
 
 ## Tests

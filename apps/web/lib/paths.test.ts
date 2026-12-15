@@ -7,6 +7,7 @@ import {
   loginPath,
   MY_TRIPS_PATH,
   safeNextPath,
+  tripIdFromPath,
   tripPath,
 } from "./paths"
 
@@ -24,6 +25,20 @@ describe("page paths", () => {
 
   it("builds the full invitation link to send", () => {
     expect(invitationUrl("https://rebaz.test", ID)).toBe(`https://rebaz.test/invitations/${ID}`)
+  })
+})
+
+describe("tripIdFromPath", () => {
+  it.each([
+    [`/trips/${ID}`, ID],
+    [`/trips/${ID}/itinerary`, ID],
+    ["/trips/nonsense", "nonsense"],
+    ["/trips", null],
+    ["/trips/new", null],
+    ["/api/trips/1/changes", null],
+    ["/", null],
+  ])("reads %s", (pathname, expected) => {
+    expect(tripIdFromPath(pathname)).toBe(expected)
   })
 })
 

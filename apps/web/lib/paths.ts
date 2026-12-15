@@ -5,6 +5,7 @@ export const CONFIRM_EMAIL_PATH = "/api/auth/confirm"
 export const MY_TRIPS_PATH = "/trips"
 export const NEW_TRIP_PATH = "/trips/new"
 export const INVITATIONS_PATH = "/invitations"
+export const NO_ACCESS_PATH = "/no-access"
 
 // Any address works as the base: it is only used to read a relative path, never to visit it.
 const PARSE_BASE = "https://rebaz.invalid"
@@ -12,6 +13,12 @@ const PARSE_BASE = "https://rebaz.invalid"
 // The page for one trip.
 export function tripPath(tripId: string): string {
   return `${MY_TRIPS_PATH}/${encodeURIComponent(tripId)}`
+}
+
+// The trip id in the address of a trip page, such as /trips/<id>/itinerary, or null on other pages.
+export function tripIdFromPath(pathname: string): string | null {
+  if (pathname === NEW_TRIP_PATH) return null
+  return /^\/trips\/([^/]+)/.exec(pathname)?.[1] ?? null
 }
 
 // The page for one invitation. This is the link people are sent (US-06, US-07).
