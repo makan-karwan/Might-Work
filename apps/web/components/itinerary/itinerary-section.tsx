@@ -435,6 +435,7 @@ export function ItinerarySection({
             itemId={activeForm.mode === "edit" ? activeForm.itemId : undefined}
             initialDraft={activeForm.draft}
             onSaved={handleSaved}
+            onItemsLoaded={setItems}
             onCancel={() => setActiveForm(null)}
           />
         )}

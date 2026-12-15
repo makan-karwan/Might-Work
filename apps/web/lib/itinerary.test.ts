@@ -44,6 +44,7 @@ const flightRow = {
   transport_mode: "flight",
   depart_from: "Erbil",
   arrive_at: "Istanbul",
+  check_out_date: null,
   created_at: "2026-12-11T10:00:00Z",
   updated_at: "2026-12-11T10:00:00Z",
   creator: { id: "u1", name: "Alice" },
@@ -63,6 +64,7 @@ const flightItem = {
   transportMode: "flight",
   from: "Erbil",
   to: "Istanbul",
+  checkOutDate: null,
   addedBy: { id: "u1", name: "Alice" },
   createdAt: "2026-12-11T10:00:00Z",
   updatedAt: "2026-12-11T10:00:00Z",
@@ -80,6 +82,16 @@ const flightValues = {
   transport_mode: "flight",
   depart_from: "Erbil",
   arrive_at: "Istanbul",
+  check_out_date: null,
+}
+
+const hotel: ItemInput = {
+  kind: "lodging",
+  title: "Hotel",
+  date: "2027-01-10",
+  startTime: "14:00",
+  endTime: "15:00",
+  checkOutDate: "2027-01-12",
 }
 
 function asMember() {
@@ -94,6 +106,32 @@ describe("addItem", () => {
 
     expect(await addItem(TRIP, flight)).toEqual({ ok: true, data: flightItem })
     expect(insert.calls).toContainEqual(["insert", [{ ...flightValues, trip_id: TRIP }]])
+  })
+
+  it("saves the check-out date of lodging, and gives it back (US-09)", async () => {
+    asMember()
+    const insert = fakeQuery({
+      data: { ...flightRow, kind: "lodging", check_out_date: "2027-01-12" },
+    })
+    supabase.from.mockReturnValueOnce(insert)
+
+    const result = await addItem(TRIP, hotel)
+
+    expect(insert.calls[0]).toEqual([
+      "insert",
+      [expect.objectContaining({ kind: "lodging", check_out_date: "2027-01-12" })],
+    ])
+    expect(result.ok && result.data.checkOutDate).toBe("2027-01-12")
+  })
+
+  it("drops a check-out date from other kinds of item", async () => {
+    asMember()
+    const insert = fakeQuery({ data: flightRow })
+    supabase.from.mockReturnValueOnce(insert)
+
+    await addItem(TRIP, { ...flight, checkOutDate: "2027-01-12" })
+
+    expect(insert.calls[0]).toEqual(["insert", [{ ...flightValues, trip_id: TRIP }]])
   })
 
   it("drops transport details from other kinds of item", async () => {
@@ -121,6 +159,12 @@ describe("addItem", () => {
 
   it.each([
     [{ ...flight, kind: "party" }, "Choose transport, lodging or activity."],
+    [{ ...hotel, checkOutDate: undefined }, "Choose a check-out date."],
+    [{ ...hotel, checkOutDate: "Friday" }, "Choose a check-out date."],
+    [
+      { ...hotel, checkOutDate: "2027-01-09" },
+      "The check-out date cannot be before the check-in date.",
+    ],
     [null, "Choose transport, lodging or activity."],
     [{ ...flight, title: "" }, "Enter a title (up to 200 characters)."],
     [{ ...flight, title: "x".repeat(201) }, "Enter a title (up to 200 characters)."],

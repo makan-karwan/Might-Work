@@ -52,6 +52,7 @@ import {
 } from "@/lib/itinerary"
 import {
   TRANSPORT_MODE_LABELS,
+  formatDayHeading,
   formatDayNumber,
   formatDuration,
   formatOverlapSummary,
@@ -506,14 +507,22 @@ export function ItineraryItemCard({
               </h3>
             </div>
 
-            {/* Hotel keycard time & duration stamp block. */}
-            <div className="shrink-0 border border-amber-600/30 bg-background/80 px-3 py-2 text-end">
+            {/* Hotel keycard check-in time and check-out date stamp block. */}
+            <div className="shrink-0 space-y-0.5 border border-amber-600/30 bg-background/80 px-3 py-2 text-end">
               <p className="font-sans text-xs font-semibold text-foreground tabular-nums">
                 {formatTimeRange(item.startTime, item.endTime)}
               </p>
               {duration && (
                 <p className="font-sans text-[10px] tracking-wider text-muted-foreground uppercase tabular-nums">
                   {duration} window
+                </p>
+              )}
+              {item.checkOutDate && (
+                <p className="text-xs text-foreground">
+                  Check-out{" "}
+                  <time dateTime={item.checkOutDate} className="font-semibold">
+                    {formatDayHeading(item.checkOutDate)}
+                  </time>
                 </p>
               )}
             </div>

@@ -50,6 +50,7 @@ const SAMPLE_ITEMS: ItineraryItem[] = [
     transportMode: null,
     from: null,
     to: null,
+    checkOutDate: null,
     addedBy: { id: "u1", name: "Alice" },
     createdAt: "2026-12-11T10:00:00Z",
     updatedAt: "2026-12-11T10:00:00Z",

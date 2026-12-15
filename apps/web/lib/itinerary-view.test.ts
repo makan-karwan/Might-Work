@@ -46,6 +46,7 @@ function makeItem(overrides: Partial<ItineraryItem> = {}): ItineraryItem {
     transportMode: null,
     from: null,
     to: null,
+    checkOutDate: null,
     addedBy: { id: "u1", name: "Alice" },
     createdAt: "2026-12-11T10:00:00Z",
     updatedAt: "2026-12-11T10:00:00Z",
@@ -211,6 +212,7 @@ describe("draft helpers", () => {
       transportMode: "flight",
       from: "",
       to: "",
+      checkOutDate: "",
     })
 
     const sparseItem = makeItem({
@@ -245,6 +247,44 @@ describe("draft helpers", () => {
   })
 })
 
+describe("check-out date (US-09)", () => {
+  const hotel: ItemDraft = {
+    ...createEmptyDraft("2027-01-10"),
+    kind: "lodging",
+    title: "Hotel",
+    checkOutDate: "2027-01-12",
+  }
+
+  it.each(["2027-01-10", "2027-01-12"])("accepts %s, from check-in to the last day", (date) => {
+    const result = validateItemDraft({ ...hotel, checkOutDate: date }, TRIP_BOUNDS)
+
+    expect(result.ok && result.data.checkOutDate).toBe(date)
+  })
+
+  it.each([
+    ["", "Choose a check-out date."],
+    ["2027-02-30", "Choose a check-out date."],
+    ["2027-01-13", "The check-out date must be within the trip dates (2027-01-10 to 2027-01-12)."],
+  ])("refuses %j", (checkOutDate, error) => {
+    expect(validateItemDraft({ ...hotel, checkOutDate }, TRIP_BOUNDS)).toEqual({ ok: false, error })
+  })
+
+  it("refuses a check-out before the check-in", () => {
+    const draft = { ...hotel, date: "2027-01-11", checkOutDate: "2027-01-10" }
+
+    expect(validateItemDraft(draft, TRIP_BOUNDS)).toEqual({
+      ok: false,
+      error: "The check-out date cannot be before the check-in date.",
+    })
+  })
+
+  it("is filled in when lodging is edited", () => {
+    const item = makeItem({ kind: "lodging", checkOutDate: "2027-01-12" })
+
+    expect(draftFromItem(item).checkOutDate).toBe("2027-01-12")
+  })
+})
+
 describe("validateItemDraft", () => {
   const validActivity: ItemDraft = {
     kind: "activity",
@@ -258,6 +298,7 @@ describe("validateItemDraft", () => {
     transportMode: "flight",
     from: "ignored",
     to: "ignored",
+    checkOutDate: "ignored",
   }
 
   it("validates activity and lodging drafts and omits transport fields", () => {
@@ -283,6 +324,7 @@ describe("validateItemDraft", () => {
           location: "  ",
           note: "",
           url: "",
+          checkOutDate: "2027-01-11",
         },
         TRIP_BOUNDS
       )
@@ -297,6 +339,7 @@ describe("validateItemDraft", () => {
         location: undefined,
         note: undefined,
         url: undefined,
+        checkOutDate: "2027-01-11",
       },
     })
   })
