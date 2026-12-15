@@ -1,6 +1,7 @@
 // The app's page addresses in one place (issue #20), so links and redirects always agree.
 
 export const LOGIN_PATH = "/accounts"
+export const CONFIRM_EMAIL_PATH = "/api/auth/confirm"
 export const MY_TRIPS_PATH = "/trips"
 export const NEW_TRIP_PATH = "/trips/new"
 export const INVITATIONS_PATH = "/invitations"
@@ -27,6 +28,12 @@ export function invitationUrl(origin: string, invitationId: string): string {
 // (US-07: "asked to register first and then returned to the invitation").
 export function loginPath(next: string): string {
   return `${LOGIN_PATH}?next=${encodeURIComponent(safeNextPath(next))}`
+}
+
+// Where the link in the confirmation email leads: it logs the person in, then sends them on to
+// `next`, so someone who has to confirm their email still gets back to the invitation (US-07).
+export function confirmEmailPath(next: unknown): string {
+  return `${CONFIRM_EMAIL_PATH}?next=${encodeURIComponent(safeNextPath(next))}`
 }
 
 // Where to go after logging in, from an untrusted ?next= value. Only paths on this site are

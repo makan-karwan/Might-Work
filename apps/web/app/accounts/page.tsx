@@ -3,6 +3,7 @@
 import { Suspense, useState, type FormEvent } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { logIn, register } from "@/lib/accounts"
+import { safeNextPath } from "@/lib/paths"
 
 import { Button } from "@workspace/ui/components/button"
 import { Input } from "@workspace/ui/components/input"
@@ -33,6 +34,8 @@ export default function AccountsPage() {
 function AccountsForm() {
   const router = useRouter()
   const searchParams = useSearchParams()
+  // The page that sent the person here, such as an invitation, to go back to afterwards (US-07).
+  const nextPath = safeNextPath(searchParams.get("next"))
 
   const [isLogin, setIsLogin] = useState(true)
   const [name, setName] = useState("")
@@ -51,6 +54,9 @@ function AccountsForm() {
     setMessage("")
     setIsSubmitting(true)
 
+    // Keep the button disabled while we leave the page, so a second click can't submit again.
+    let isLeaving = false
+
     try {
       if (isLogin) {
         const result = await logIn({ email, password })
@@ -60,11 +66,12 @@ function AccountsForm() {
           return
         }
 
-        router.push("/")
+        isLeaving = true
+        router.push(nextPath)
         return
       }
 
-      const result = await register({ name, email, password })
+      const result = await register({ name, email, password, next: nextPath })
 
       if (!result.ok) {
         setError(result.error)
@@ -78,11 +85,12 @@ function AccountsForm() {
         return
       }
 
-      router.push("/")
+      isLeaving = true
+      router.push(nextPath)
     } catch {
       setError("Something went wrong. Please try again.")
     } finally {
-      setIsSubmitting(false)
+      if (!isLeaving) setIsSubmitting(false)
     }
   }
 

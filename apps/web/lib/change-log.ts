@@ -3,7 +3,7 @@
 // The change log for each trip (issue #66, US-16): who changed what and when, for the Activity tab.
 // The database writes an entry for every change, so pages only ever read it.
 
-import { failure, success, type Result } from "@/lib/result"
+import { failure, success, unexpectedError, type Result } from "@/lib/result"
 import { createClient } from "@/lib/supabase/server"
 import { requireTripMember } from "@/lib/trip-access"
 
@@ -48,7 +48,7 @@ export async function listChangeLog(
     .order("created_at", { ascending: false })
     .order("id", { ascending: false })
 
-  if (error) return failure(error.message)
+  if (error) return unexpectedError(error)
   return success(data.map(toEntry))
 }
 

@@ -3,7 +3,7 @@
 // Invite people by email and accept invitations (issue #63, US-06, US-07).
 // The link to an invitation is /invitations/<id>; the page can show it with "Copy link".
 
-import { failure, NOT_LOGGED_IN, success, type Result } from "@/lib/result"
+import { failure, NOT_LOGGED_IN, success, unexpectedError, type Result } from "@/lib/result"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { createClient } from "@/lib/supabase/server"
 import { getUserId, isId, requireTripMember, TRIP_NOT_FOUND } from "@/lib/trip-access"
@@ -55,7 +55,7 @@ export async function inviteToTrip(
       case "23505": // Already a member, or already invited
         return failure(`${error.message}.`)
       default:
-        return failure(error.message)
+        return unexpectedError(error)
     }
   }
 
@@ -85,7 +85,7 @@ export async function listTripInvitations(tripId: string): Promise<Result<TripIn
     .eq("status", "pending")
     .order("sent_at", { ascending: false })
 
-  if (error) return failure(error.message)
+  if (error) return unexpectedError(error)
   return success(
     data.map((row) => ({
       id: row.id,
@@ -102,7 +102,7 @@ export async function listMyInvitations(): Promise<Result<MyInvitation[]>> {
   if (!(await getUserId(supabase))) return failure(NOT_LOGGED_IN)
 
   const { data, error } = await supabase.rpc("my_invitations", {})
-  if (error) return failure(error.message)
+  if (error) return unexpectedError(error)
   return success(data.map(toMyInvitation))
 }
 
@@ -116,7 +116,7 @@ export async function getInvitation(invitationId: string): Promise<Result<MyInvi
   const { data, error } = await supabase.rpc("my_invitations", {
     p_invitation_id: invitationId,
   })
-  if (error) return failure(error.message)
+  if (error) return unexpectedError(error)
   return data.length > 0 ? success(toMyInvitation(data[0]!)) : failure(INVITATION_NOT_FOUND)
 }
 
@@ -130,13 +130,9 @@ export async function acceptInvitation(invitationId: string): Promise<Result<{ t
   })
 
   if (error) {
-    return failure(
-      error.code === "P0002"
-        ? INVITATION_NOT_FOUND
-        : error.code === "42501"
-          ? NOT_LOGGED_IN
-          : error.message
-    )
+    if (error.code === "P0002") return failure(INVITATION_NOT_FOUND)
+    if (error.code === "42501") return failure(NOT_LOGGED_IN)
+    return unexpectedError(error)
   }
   return success({ tripId: data })
 }

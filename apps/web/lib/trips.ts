@@ -2,7 +2,7 @@
 
 // Create trips and list my trips (issue #61, US-05, US-08).
 
-import { cleanText, failure, NOT_LOGGED_IN, success, type Result } from "@/lib/result"
+import { cleanText, failure, NOT_LOGGED_IN, success, unexpectedError, type Result } from "@/lib/result"
 import { createClient } from "@/lib/supabase/server"
 import { getUserId, isId, TRIP_NOT_FOUND } from "@/lib/trip-access"
 
@@ -77,7 +77,7 @@ export async function createTrip(input: {
           error.message.startsWith("The ") ? error.message : "The title can be at most 100 characters."
         )
       default:
-        return failure(error.message)
+        return unexpectedError(error)
     }
   }
   return success({ id: data })
@@ -93,7 +93,7 @@ export async function listMyTrips(): Promise<Result<TripSummary[]>> {
     .select(OVERVIEW_COLUMNS)
     .order("start_date", { ascending: true })
 
-  if (error) return failure(error.message)
+  if (error) return unexpectedError(error)
   return success(data.map(toSummary))
 }
 
@@ -112,8 +112,8 @@ export async function getTrip(tripId: string): Promise<Result<TripDetails>> {
       .order("joined_at", { ascending: true }),
   ])
 
-  if (trip.error) return failure(trip.error.message)
-  if (members.error) return failure(members.error.message)
+  if (trip.error) return unexpectedError(trip.error)
+  if (members.error) return unexpectedError(members.error)
   if (!trip.data) return failure(TRIP_NOT_FOUND)
 
   return success({ ...toSummary(trip.data), members: members.data.map(toMember) })

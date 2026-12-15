@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  confirmEmailPath,
   invitationPath,
   invitationUrl,
   loginPath,
@@ -33,6 +34,18 @@ describe("loginPath", () => {
 
   it("never returns to another site", () => {
     expect(loginPath("https://evil.test")).toBe("/accounts?next=%2Ftrips")
+  })
+})
+
+describe("confirmEmailPath", () => {
+  it("goes on to the page the person was on", () => {
+    expect(confirmEmailPath(`/invitations/${ID}`)).toBe(
+      `/api/auth/confirm?next=%2Finvitations%2F${ID}`
+    )
+  })
+
+  it.each([["https://evil.test"], [undefined]])("goes to My trips for %s", (next) => {
+    expect(confirmEmailPath(next)).toBe("/api/auth/confirm?next=%2Ftrips")
   })
 })
 
