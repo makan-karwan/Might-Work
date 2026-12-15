@@ -40,6 +40,11 @@ export function expensesPath(tripId: string): string {
   return `${tripPath(tripId)}/expenses`
 }
 
+// A trip's change history (US-16).
+export function activityPath(tripId: string): string {
+  return `${tripPath(tripId)}/activity`
+}
+
 // The trip id in the address of a trip page, such as /trips/<id>/itinerary, or null on other pages.
 export function tripIdFromPath(pathname: string): string | null {
   if (pathname === NEW_TRIP_PATH) return null
