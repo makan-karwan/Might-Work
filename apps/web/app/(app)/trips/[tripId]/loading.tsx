@@ -1,17 +1,19 @@
 import { Skeleton } from "@workspace/ui/components/skeleton"
 
-// Stands in for the trip page while it loads: the header, then the Members section.
+import { BackLink } from "@/components/back-link"
+import { TripNav } from "@/components/trip/trip-nav"
+import { MY_TRIPS_PATH } from "@/lib/paths"
+
+// Stands in for the trip page while it loads: the header, then the itinerary.
 export default function Loading() {
   return (
-    <div className="flex flex-col gap-6" role="status">
-      <span className="sr-only">Loading the trip…</span>
-      <Skeleton className="h-9 w-28" />
-      <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-6">
+      <BackLink href={MY_TRIPS_PATH}>My trips</BackLink>
+      <TripNav />
+      <div className="flex flex-col gap-8" role="status">
+        <span className="sr-only">Loading the trip…</span>
         <Skeleton className="h-52" />
-        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
-          <Skeleton className="h-72" />
-          <Skeleton className="h-56" />
-        </div>
+        <Skeleton className="h-72" />
       </div>
     </div>
   )

@@ -115,15 +115,19 @@ else, set up custom SMTP (Project Settings > Authentication > SMTP).
 
 ## App pages
 
-Trips and invitations (T3, issue #20):
+Trips and invitations (T3, issue #20), the itinerary (T4, issue #22) and expenses (T6, issue #24):
 
 | Page | What it shows |
 | --- | --- |
 | `/trips` | My trips (US-08): every trip you belong to, and the invitations waiting for you (US-07) |
 | `/trips/new` | Create a trip (US-05), with the city search (US-04) |
-| `/trips/<id>` | One trip and its Members section, where the organizer invites people (US-06) |
+| `/trips/<id>` | Overview of one trip: its itinerary, and Invite members for the organizer (US-06) |
+| `/trips/<id>/itinerary` | The full itinerary, day by day (US-09 to US-14) |
+| `/trips/<id>/expenses` | Record shared expenses (US-17) and see who owes whom (US-18) |
 | `/invitations` | Your invitations. The invitation email leads here, and new users choose a name and password first |
 | `/invitations/<id>` | One invitation, with Accept (US-07). This is the link people are sent |
+
+The three trip pages share the tabs in `components/trip/trip-nav.tsx`: add new trip pages there.
 
 `/` opens My trips. Anyone who is not logged in is sent to `/accounts?next=<page>`. After logging in
 or registering, the accounts page goes to `safeNextPath(next)` from `apps/web/lib/paths.ts`, so people

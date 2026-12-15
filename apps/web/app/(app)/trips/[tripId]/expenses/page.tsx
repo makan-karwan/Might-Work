@@ -1,3 +1,6 @@
+import type { Metadata } from "next"
+import { notFound } from "next/navigation"
+
 import { Alert, AlertDescription } from "@workspace/ui/components/alert"
 import {
   Card,
@@ -7,18 +10,32 @@ import {
   CardTitle,
 } from "@workspace/ui/components/card"
 
+import { BackLink } from "@/components/back-link"
+import { TripNav } from "@/components/trip/trip-nav"
+import { expensesPath, MY_TRIPS_PATH } from "@/lib/paths"
+import { requireUser } from "@/lib/session"
+import { TRIP_NOT_FOUND } from "@/lib/trip-access"
+
 import { ExpenseForm } from "./expense-form"
 import { loadExpensePageData } from "./expense-page-data"
 import { formatAmount } from "./expense-utils"
 
+export const metadata: Metadata = { title: "Expenses" }
+
+// A trip's shared expenses (US-17, US-18). A visitor logs in first and then comes back here; someone
+// who is not on the trip gets "Trip not found", like on the trip's other pages.
 export default async function ExpensesPage({
   params,
 }: {
   params: Promise<{ tripId: string }>
 }) {
   const { tripId } = await params
+  await requireUser(expensesPath(tripId))
   const result = await loadExpensePageData(tripId)
-  if (!result.ok) return <ExpensesError message={result.error} />
+  if (!result.ok) {
+    if (result.error === TRIP_NOT_FOUND) notFound()
+    return <ExpensesError message={result.error} />
+  }
 
   const {
     tripTitle,
@@ -31,8 +48,10 @@ export default async function ExpensesPage({
   const memberNames = new Map(members.map((member) => [member.id, member.name]))
 
   return (
-    <main className="min-h-svh bg-muted/40 px-4 py-8 sm:px-6">
-      <div className="mx-auto max-w-5xl space-y-6">
+    <div className="flex flex-col gap-6">
+      <BackLink href={MY_TRIPS_PATH}>My trips</BackLink>
+      <TripNav />
+      <div className="space-y-6">
         <header className="space-y-1">
           <p className="text-sm text-muted-foreground">{tripTitle}</p>
           <h1 className="text-3xl font-semibold">Expenses</h1>
@@ -171,17 +190,19 @@ export default async function ExpensesPage({
           </div>
         </div>
       </div>
-    </main>
+    </div>
   )
 }
 
 function ExpensesError({ message }: { message: string }) {
   return (
-    <main className="mx-auto max-w-xl space-y-4 p-6">
+    <div className="flex flex-col gap-6">
+      <BackLink href={MY_TRIPS_PATH}>My trips</BackLink>
+      <TripNav />
       <h1 className="text-2xl font-semibold">Expenses unavailable</h1>
       <Alert variant="destructive">
         <AlertDescription>{message}</AlertDescription>
       </Alert>
-    </main>
+    </div>
   )
 }

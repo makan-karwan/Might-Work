@@ -14,6 +14,16 @@ export function tripPath(tripId: string): string {
   return `${MY_TRIPS_PATH}/${encodeURIComponent(tripId)}`
 }
 
+// A trip's full itinerary (US-12).
+export function itineraryPath(tripId: string): string {
+  return `${tripPath(tripId)}/itinerary`
+}
+
+// A trip's shared expenses, and who owes whom (US-17, US-18).
+export function expensesPath(tripId: string): string {
+  return `${tripPath(tripId)}/expenses`
+}
+
 // The page for one invitation. This is the link people are sent (US-06, US-07).
 export function invitationPath(invitationId: string): string {
   return `${INVITATIONS_PATH}/${encodeURIComponent(invitationId)}`

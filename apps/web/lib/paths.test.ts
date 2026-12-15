@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest"
 
 import {
   confirmEmailPath,
+  expensesPath,
   invitationPath,
   invitationUrl,
+  itineraryPath,
   loginPath,
   MY_TRIPS_PATH,
   safeNextPath,
@@ -18,8 +20,14 @@ describe("page paths", () => {
     expect(invitationPath(ID)).toBe(`/invitations/${ID}`)
   })
 
+  it("builds the other pages of a trip", () => {
+    expect(itineraryPath(ID)).toBe(`/trips/${ID}/itinerary`)
+    expect(expensesPath(ID)).toBe(`/trips/${ID}/expenses`)
+  })
+
   it("encodes anything unusual in an id", () => {
     expect(tripPath("a/b")).toBe("/trips/a%2Fb")
+    expect(expensesPath("a/b")).toBe("/trips/a%2Fb/expenses")
   })
 
   it("builds the full invitation link to send", () => {
