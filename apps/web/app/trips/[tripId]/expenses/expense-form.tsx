@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 
 import { computeBalances } from "@/lib/balances"
 import { recordExpense } from "@/lib/expenses"
+import type { Expense } from "@/lib/expenses"
 import { Alert, AlertDescription } from "@workspace/ui/components/alert"
 import { Button } from "@workspace/ui/components/button"
 import { Input } from "@workspace/ui/components/input"
@@ -18,9 +19,14 @@ const MAX_AMOUNT_LENGTH = 20
 type Props = {
   tripId: string
   members: { id: string; name: string }[]
+  onExpenseRecorded: (expense: Expense) => void
 }
 
-export function ExpenseForm({ tripId, members }: Props) {
+export function ExpenseForm({
+  tripId,
+  members,
+  onExpenseRecorded,
+}: Props) {
   const router = useRouter()
   const submitting = useRef(false)
   const [isPending, startTransition] = useTransition()
@@ -31,7 +37,6 @@ export function ExpenseForm({ tripId, members }: Props) {
   const [error, setError] = useState("")
   const [message, setMessage] = useState("")
 
-  // Use the same cents allocation as the balances, in the server's member order.
   const parsedAmount = parseExpenseAmount(amount)
   const shares = parsedAmount.ok
     ? computeBalances(
@@ -39,22 +44,25 @@ export function ExpenseForm({ tripId, members }: Props) {
         members.map((member) => member.id)
       ).map((balance) => -balance.balance)
     : []
+
   const smallestShare = Math.min(...shares)
   const largestShare = Math.max(...shares)
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+
     if (submitting.current || isPending) return
 
     setError("")
     setMessage("")
+
     if (!parsedAmount.ok) {
       setError(parsedAmount.error)
       return
     }
 
-    // The ref closes the gap before React renders the disabled submit button.
     submitting.current = true
+
     startTransition(async () => {
       try {
         const result = await recordExpense(tripId, {
@@ -63,16 +71,20 @@ export function ExpenseForm({ tripId, members }: Props) {
           ...(paidBy && { paidBy }),
           ...(date && { date }),
         })
+
         if (!result.ok) {
           setError(result.error)
           return
         }
+
+        onExpenseRecorded(result.data)
 
         setDescription("")
         setAmount("")
         setPaidBy("")
         setDate("")
         setMessage("Expense recorded.")
+
         router.refresh()
       } catch {
         setError("Could not record the expense. Please try again.")
@@ -86,6 +98,7 @@ export function ExpenseForm({ tripId, members }: Props) {
     <form onSubmit={handleSubmit} className="space-y-4" aria-busy={isPending}>
       <fieldset disabled={isPending} className="min-w-0 space-y-4">
         <legend className="sr-only">Record an expense</legend>
+
         <div className="space-y-2">
           <Label htmlFor="expense-description">Description</Label>
           <Input
@@ -112,6 +125,7 @@ export function ExpenseForm({ tripId, members }: Props) {
             placeholder="90.00"
             required
           />
+
           <p id="expense-split" className="text-sm text-muted-foreground">
             {shares.length > 0
               ? smallestShare === largestShare
@@ -164,6 +178,7 @@ export function ExpenseForm({ tripId, members }: Props) {
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
+
       {message && (
         <Alert role="status">
           <AlertDescription>{message}</AlertDescription>

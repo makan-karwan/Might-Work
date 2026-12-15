@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState } from "react"
 
-import { computeBalances, settleUp } from "@/lib/balances"
 import type { ChangeLogEntry } from "@/lib/change-log"
 import type { Expense } from "@/lib/expenses"
 import { Alert, AlertDescription } from "@workspace/ui/components/alert"
@@ -15,7 +14,11 @@ import {
 } from "@workspace/ui/components/card"
 
 import { ExpenseForm } from "./expense-form"
+import { getExpenseSummary } from "./expense-summary"
 import { formatAmount } from "./expense-utils"
+
+const POLL_INTERVAL_MS = 5000
+const MAX_ACTIVITY_ENTRIES = 30
 
 type Member = {
   id: string
@@ -27,6 +30,7 @@ type Props = {
   tripTitle: string
   initialMembers: Member[]
   initialExpenses: Expense[]
+  initialCursor: number
 }
 
 type ChangesResponse = {
@@ -37,11 +41,18 @@ type ChangesResponse = {
   error?: string
 }
 
+const ACCESS_ERROR =
+  "You no longer have access to this trip. Please reload the page."
+
+const CONNECTION_ERROR =
+  "Live updates are temporarily unavailable. Retrying..."
+
 export function ExpensesLive({
   tripId,
   tripTitle,
   initialMembers,
   initialExpenses,
+  initialCursor,
 }: Props) {
   const [members, setMembers] = useState(initialMembers)
   const [expenses, setExpenses] = useState(initialExpenses)
@@ -49,86 +60,57 @@ export function ExpensesLive({
   const [connectionError, setConnectionError] = useState("")
 
   useEffect(() => {
+    setMembers(initialMembers)
+  }, [initialMembers])
+
+  useEffect(() => {
+    setExpenses(initialExpenses)
+  }, [initialExpenses])
+
+  useEffect(() => {
     let stopped = false
     let timer: ReturnType<typeof setTimeout> | undefined
-    let cursor: number | null = null
+    let cursor = initialCursor
 
     const endpoint = `/api/trips/${tripId}/changes`
 
-    function scheduleNextCheck(callback: () => void) {
+    function scheduleNextCheck() {
       if (stopped) return
 
       if (timer) clearTimeout(timer)
-      timer = setTimeout(callback, 5000)
-    }
 
-    async function initialize() {
-      try {
-        const response = await fetch(endpoint, {
-          cache: "no-store",
-        })
-
-        if (!response.ok) {
-          if (response.status === 401 || response.status === 404) {
-            setConnectionError(
-              "You no longer have access to this trip. Please reload the page."
-            )
-            stopped = true
-            return
-          }
-
-          throw new Error("Could not initialize live updates.")
-        }
-
-        const data: ChangesResponse = await response.json()
-
-        if (!Number.isSafeInteger(data.cursor)) {
-          throw new Error("Invalid changes cursor.")
-        }
-
-        if (stopped) return
-
-        cursor = data.cursor
-        setConnectionError("")
-        scheduleNextCheck(checkForChanges)
-      } catch {
-        if (!stopped) {
-          setConnectionError(
-            "Live updates are temporarily unavailable. Retrying..."
-          )
-          scheduleNextCheck(initialize)
-        }
-      }
+      timer = setTimeout(() => {
+        void checkForChanges()
+      }, POLL_INTERVAL_MS)
     }
 
     async function checkForChanges() {
-      if (stopped || cursor === null) return
+      if (stopped) return
 
       try {
-        const response = await fetch(
-          `${endpoint}?after=${cursor}`,
-          { cache: "no-store" }
-        )
+        const response = await fetch(`${endpoint}?after=${cursor}`, {
+          cache: "no-store",
+        })
+
+        if (stopped) return
+
+        if (response.status === 401 || response.status === 404) {
+          setConnectionError(ACCESS_ERROR)
+          stopped = true
+          return
+        }
 
         if (!response.ok) {
-          if (response.status === 401 || response.status === 404) {
-            setConnectionError(
-              "You no longer have access to this trip. Please reload the page."
-            )
-            stopped = true
-            return
-          }
-
           throw new Error("Could not check for trip changes.")
         }
 
         const data: ChangesResponse = await response.json()
 
-        if (stopped) return
-
-        if (!Number.isSafeInteger(data.cursor)) {
+        if (!Number.isSafeInteger(data.cursor) || data.cursor < cursor) {
           throw new Error("Invalid changes cursor.")
         }
+
+        if (stopped) return
 
         cursor = data.cursor
 
@@ -147,73 +129,61 @@ export function ExpensesLive({
               (entry) => !existingIds.has(entry.id)
             )
 
-            return [...newEntries, ...current].slice(0, 30)
+            return [...newEntries, ...current].slice(
+              0,
+              MAX_ACTIVITY_ENTRIES
+            )
           })
         }
 
         setConnectionError("")
       } catch {
         if (!stopped) {
-          setConnectionError(
-            "Live updates are temporarily unavailable. Retrying..."
-          )
+          setConnectionError(CONNECTION_ERROR)
         }
       }
 
-      scheduleNextCheck(checkForChanges)
+      scheduleNextCheck()
     }
 
-    initialize()
+    scheduleNextCheck()
 
     return () => {
       stopped = true
-      if (timer) clearTimeout(timer)
+
+      if (timer) {
+        clearTimeout(timer)
+      }
     }
-  }, [tripId])
+  }, [tripId, initialCursor])
 
   const memberNames = useMemo(
     () => new Map(members.map((member) => [member.id, member.name])),
     [members]
   )
 
-  const memberIds = useMemo(
-    () => members.map((member) => member.id),
-    [members]
+  const summary = useMemo(
+    () => getExpenseSummary(expenses, members),
+    [expenses, members]
   )
 
-  const balances = useMemo(
-    () =>
-      computeBalances(
-        expenses.map((expense) => ({
-          amount: expense.amount,
-          payerId: expense.paidBy?.id ?? null,
-        })),
-        memberIds
-      ),
-    [expenses, memberIds]
-  )
-
-  const settlements = useMemo(
-    () => settleUp(balances),
-    [balances]
-  )
-
-  const hasFormerPayer = expenses.some(
-    (expense) =>
-      !expense.paidBy || !memberIds.includes(expense.paidBy.id)
-  )
+  const { balances, settlements, hasFormerPayer } = summary
 
   return (
     <main className="min-h-svh bg-muted/40 px-4 py-8 sm:px-6">
       <div className="mx-auto max-w-5xl space-y-6">
         <header className="space-y-1">
           <p className="text-sm text-muted-foreground">{tripTitle}</p>
+
           <h1 className="text-3xl font-semibold">Expenses</h1>
+
           <p className="text-sm text-muted-foreground">
             Shared equally between the trip&apos;s current members.
           </p>
+
           <p className="text-xs text-muted-foreground" role="status">
-            {connectionError || "Live updates enabled · Checking every 5 seconds"}
+            {connectionError ||
+              "Live updates enabled · Checking every 5 seconds"}
           </p>
         </header>
 
@@ -223,13 +193,32 @@ export function ExpensesLive({
               <CardTitle>
                 <h2>Record an expense</h2>
               </CardTitle>
+
               <CardDescription>
                 Add a payment made for the group.
               </CardDescription>
             </CardHeader>
+
             <CardContent>
               {members.length > 0 ? (
-                <ExpenseForm tripId={tripId} members={members} />
+                <ExpenseForm
+                  tripId={tripId}
+                  members={members}
+                  onExpenseRecorded={(expense) => {
+                    setExpenses((current) => {
+                      const updated = [
+                        expense,
+                        ...current.filter((item) => item.id !== expense.id),
+                      ]
+
+                      return updated.sort(
+                        (a, b) =>
+                          b.date.localeCompare(a.date) ||
+                          b.createdAt.localeCompare(a.createdAt)
+                      )
+                    })
+                  }}
+                />
               ) : (
                 <p className="text-sm text-muted-foreground">
                   No current members are available to split expenses.
@@ -244,10 +233,12 @@ export function ExpensesLive({
                 <CardTitle>
                   <h2>Who owes whom</h2>
                 </CardTitle>
+
                 <CardDescription>
                   Based on all recorded expenses for this trip.
                 </CardDescription>
               </CardHeader>
+
               <CardContent className="space-y-4">
                 {hasFormerPayer && (
                   <Alert>
@@ -294,6 +285,7 @@ export function ExpensesLive({
                         <dt className="min-w-0 break-words">
                           {memberNames.get(userId)}
                         </dt>
+
                         <dd className="tabular-nums">
                           {balance > 0
                             ? "Is owed"
@@ -314,8 +306,10 @@ export function ExpensesLive({
                 <CardTitle>
                   <h2>Expense history</h2>
                 </CardTitle>
+
                 <CardDescription>Newest dates first.</CardDescription>
               </CardHeader>
+
               <CardContent>
                 {expenses.length === 0 ? (
                   <p className="text-sm text-muted-foreground">
@@ -332,11 +326,13 @@ export function ExpensesLive({
                           <p className="font-medium break-words">
                             {expense.description}
                           </p>
+
                           <p className="text-sm text-muted-foreground">
                             Paid by {expense.paidBy?.name ?? "Deleted member"}{" "}
                             · <time dateTime={expense.date}>{expense.date}</time>
                           </p>
                         </div>
+
                         <p className="shrink-0 tabular-nums">
                           {formatAmount(expense.amount)}
                         </p>
@@ -352,10 +348,12 @@ export function ExpensesLive({
                 <CardTitle>
                   <h2>New activity</h2>
                 </CardTitle>
+
                 <CardDescription>
                   Changes made by trip members while this page is open.
                 </CardDescription>
               </CardHeader>
+
               <CardContent>
                 {activity.length === 0 ? (
                   <p className="text-sm text-muted-foreground">
@@ -364,13 +362,17 @@ export function ExpensesLive({
                 ) : (
                   <ul className="divide-y">
                     {activity.map((entry) => (
-                      <li key={entry.id} className="space-y-1 py-3 first:pt-0">
+                      <li
+                        key={entry.id}
+                        className="space-y-1 py-3 first:pt-0"
+                      >
                         <p className="text-sm">
                           <span className="font-medium">
                             {entry.userName ?? "A former member"}
                           </span>{" "}
                           {entry.summary}
                         </p>
+
                         <time
                           dateTime={entry.createdAt}
                           className="text-xs text-muted-foreground"
