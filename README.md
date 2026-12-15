@@ -102,8 +102,39 @@ who don't have an account yet:
    `{{ .SiteURL }}/api/auth/confirm?token_hash={{ .TokenHash }}&type=invite&next=/invitations`.
 3. Set Authentication > URL Configuration > Site URL to the app's address.
 
+**Confirmation emails**
+
+The hosted project asks new users to confirm their email address. Supabase's default "Confirm signup"
+template works as it is: the link ends up at `/api/auth/confirm`, which logs the person in and takes
+them back to the page they came from, such as an invitation. Supabase only sends people to addresses
+it knows, so add the app's address to Authentication > URL Configuration > Redirect URLs, with `/**`
+at the end (for example `https://app.example.com/**`).
+
 Supabase's built-in email service only delivers to the project team's addresses. To email anyone
 else, set up custom SMTP (Project Settings > Authentication > SMTP).
+
+## App pages
+
+Trips and invitations (T3, issue #20):
+
+| Page | What it shows |
+| --- | --- |
+| `/` | For visitors: search for a city before logging in (US-04). Anyone logged in goes to My trips |
+| `/trips` | My trips (US-08): every trip you belong to, and the invitations waiting for you (US-07) |
+| `/trips/new` | Create a trip (US-05), with the city search (US-04) |
+| `/trips/<id>` | One trip and its Members section, where the organizer invites people (US-06) |
+| `/invitations` | Your invitations. The invitation email leads here, and new users choose a name and password first |
+| `/invitations/<id>` | One invitation, with Accept (US-07). This is the link people are sent |
+
+On every other page, anyone who is not logged in is sent to `/accounts?next=<page>`. After logging in
+or registering, the accounts page goes to `safeNextPath(next)` from `apps/web/lib/paths.ts`, so people
+come back to the invitation they opened (US-07), also when they have to confirm their email first.
+`safeNextPath` only allows pages on this site.
+
+Opening a trip you are not on, or one that does not exist, answers with HTTP 403 and "Trip not found"
+(NFR-03). `apps/web/lib/supabase/proxy.ts` decides this before the page starts loading.
+
+The pages use shadcn/ui components from the registry (in `packages/ui/src/components`).
 
 ## Tests
 

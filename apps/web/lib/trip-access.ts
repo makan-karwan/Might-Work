@@ -35,6 +35,19 @@ export async function requireTripMember(
   if (!userId) return failure(NOT_LOGGED_IN)
   if (!isId(tripId)) return failure(TRIP_NOT_FOUND)
 
+  const isMember = await isTripMember(supabase, userId, tripId)
+  if (!isMember.ok) return isMember
+  return isMember.data ? success({ userId, tripId }) : failure(TRIP_NOT_FOUND)
+}
+
+// Whether the logged-in user is on the trip. Anything that is not a trip id counts as "no".
+export async function isTripMember(
+  supabase: Supabase,
+  userId: string,
+  tripId: string
+): Promise<Result<boolean>> {
+  if (!isId(tripId)) return success(false)
+
   const { data, error } = await supabase
     .from("trip_members")
     .select("user_id")
@@ -42,6 +55,5 @@ export async function requireTripMember(
     .eq("user_id", userId)
     .maybeSingle()
 
-  if (error) return unexpectedError(error)
-  return data ? success({ userId, tripId }) : failure(TRIP_NOT_FOUND)
+  return error ? unexpectedError(error) : success(data !== null)
 }

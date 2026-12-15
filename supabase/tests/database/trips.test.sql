@@ -3,7 +3,7 @@
 begin;
 \ir _setup.psql
 
-select plan(26);
+select plan(39);
 
 -- create_trip
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000e', 'eve@example.com');
@@ -127,7 +127,78 @@ select throws_ok(
 select throws_ok(
   $$ delete from public.trips $$,
   '42501', null,
-  'Trips cannot be deleted (P2 has no delete-trip feature)'
+  'Trips cannot be deleted directly (use delete_trip)'
+);
+
+-- Leaving and deleting trips
+select pg_temp.act_as(null);
+select throws_ok(
+  $$ select public.leave_trip('10000000-0000-0000-0000-000000000001') $$,
+  '42501', null,
+  'Visitors cannot leave trips'
+);
+select throws_ok(
+  $$ select public.delete_trip('10000000-0000-0000-0000-000000000001') $$,
+  '42501', null,
+  'Visitors cannot delete trips'
+);
+
+select pg_temp.act_as_admin();
+select throws_ok(
+  $$ select public.leave_trip('10000000-0000-0000-0000-000000000001') $$,
+  '42501', 'Not logged in',
+  'leave_trip refuses a caller with no user id'
+);
+select throws_ok(
+  $$ select public.delete_trip('10000000-0000-0000-0000-000000000001') $$,
+  '42501', 'Not logged in',
+  'delete_trip refuses a caller with no user id'
+);
+
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000e', 'eve@example.com');
+select throws_ok(
+  $$ select public.leave_trip('10000000-0000-0000-0000-000000000001') $$,
+  'P0002', 'Trip not found',
+  'A stranger cannot leave a trip they are not on'
+);
+select throws_ok(
+  $$ select public.delete_trip('10000000-0000-0000-0000-000000000001') $$,
+  'P0002', 'Trip not found',
+  'A stranger cannot delete a trip they are not on'
+);
+
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000b', 'bob@example.com');
+select throws_ok(
+  $$ select public.delete_trip('10000000-0000-0000-0000-000000000001') $$,
+  '42501', 'Only the trip organizer can delete this trip',
+  'A non-organizer member cannot delete the trip'
+);
+select lives_ok(
+  $$ select public.leave_trip('10000000-0000-0000-0000-000000000001') $$,
+  'A member can leave the trip'
+);
+select is_empty(
+  $$ select 1 from public.trip_members where trip_id = '10000000-0000-0000-0000-000000000001' $$,
+  'After leaving, the member no longer sees the trip membership'
+);
+
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000a', 'alice@example.com');
+select isnt_empty(
+  $$ select 1 from public.trips where id = '10000000-0000-0000-0000-000000000001' $$,
+  'The trip stays for the organizer after a member leaves'
+);
+select throws_ok(
+  $$ select public.leave_trip('10000000-0000-0000-0000-000000000001') $$,
+  '42501', 'The trip organizer cannot leave the trip',
+  'The organizer cannot leave the trip'
+);
+select lives_ok(
+  $$ select public.delete_trip('10000000-0000-0000-0000-000000000001') $$,
+  'The organizer can delete the trip'
+);
+select is_empty(
+  $$ select 1 from public.trips where id = '10000000-0000-0000-0000-000000000001' $$,
+  'The deleted trip is gone'
 );
 
 select * from finish();

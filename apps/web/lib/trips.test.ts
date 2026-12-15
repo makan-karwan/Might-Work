@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { createClient } from "@/lib/supabase/server"
 import { fakeQuery, fakeSupabase, type FakeSupabase } from "@/lib/testing/fake-supabase"
 
-import { createTrip, getTrip, listMyTrips } from "./trips"
+import { createTrip, deleteTrip, getTrip, leaveTrip, listMyTrips } from "./trips"
 
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }))
 
@@ -192,5 +192,69 @@ describe("getTrip", () => {
       .mockReturnValueOnce(fakeQuery({ error: { message: "members failed" } }))
 
     expect(await getTrip(TRIP)).toEqual({ ok: false, error: "Something went wrong. Please try again." })
+  })
+})
+
+describe("deleteTrip", () => {
+  it("says Trip not found for an invalid id", async () => {
+    expect(await deleteTrip("nope")).toEqual({ ok: false, error: "Trip not found" })
+    expect(supabase.rpc).not.toHaveBeenCalled()
+  })
+
+  it("deletes the trip via RPC", async () => {
+    supabase.rpc.mockResolvedValue({ data: null, error: null })
+
+    expect(await deleteTrip(TRIP)).toEqual({ ok: true, data: null })
+    expect(supabase.rpc).toHaveBeenCalledWith("delete_trip", { p_trip_id: TRIP })
+  })
+
+  it.each([
+    [{ code: "P0002", message: "Trip not found" }, "Trip not found"],
+    [{ code: "42501", message: "Not logged in" }, "You need to log in first."],
+    [
+      { code: "42501", message: "Only the trip organizer can delete this trip" },
+      "Only the trip organizer can delete this trip.",
+    ],
+    [
+      { code: "PGRST202", message: "Could not find the function" },
+      "This action requires pushing the latest database migration to Supabase.",
+    ],
+    [{ code: "XX000", message: "boom" }, "boom"],
+  ])("explains database error %#", async (error, message) => {
+    supabase.rpc.mockResolvedValue({ data: null, error })
+
+    expect(await deleteTrip(TRIP)).toEqual({ ok: false, error: message })
+  })
+})
+
+describe("leaveTrip", () => {
+  it("says Trip not found for an invalid id", async () => {
+    expect(await leaveTrip("nope")).toEqual({ ok: false, error: "Trip not found" })
+    expect(supabase.rpc).not.toHaveBeenCalled()
+  })
+
+  it("removes the current member via RPC", async () => {
+    supabase.rpc.mockResolvedValue({ data: null, error: null })
+
+    expect(await leaveTrip(TRIP)).toEqual({ ok: true, data: null })
+    expect(supabase.rpc).toHaveBeenCalledWith("leave_trip", { p_trip_id: TRIP })
+  })
+
+  it.each([
+    [{ code: "P0002", message: "Trip not found" }, "Trip not found"],
+    [{ code: "42501", message: "Not logged in" }, "You need to log in first."],
+    [
+      { code: "42501", message: "The trip organizer cannot leave the trip" },
+      "The trip organizer cannot leave the trip. Delete the trip instead.",
+    ],
+    [
+      { code: "PGRST202", message: "Could not find the function" },
+      "This action requires pushing the latest database migration to Supabase.",
+    ],
+    [{ code: "XX000", message: "boom" }, "boom"],
+  ])("explains database error %#", async (error, message) => {
+    supabase.rpc.mockResolvedValue({ data: null, error })
+
+    expect(await leaveTrip(TRIP)).toEqual({ ok: false, error: message })
   })
 })

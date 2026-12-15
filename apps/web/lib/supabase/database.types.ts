@@ -230,6 +230,7 @@ export type Database = {
         Row: {
           created_at: string
           arrive_at: string | null
+          check_out_date: string | null
           created_by: string | null
           depart_from: string | null
           end_time: string
@@ -249,6 +250,7 @@ export type Database = {
         Insert: {
           created_at?: string
           arrive_at?: string | null
+          check_out_date?: string | null
           created_by?: string | null
           depart_from?: string | null
           end_time: string
@@ -267,6 +269,7 @@ export type Database = {
         Update: {
           created_at?: string
           arrive_at?: string | null
+          check_out_date?: string | null
           created_by?: string | null
           depart_from?: string | null
           end_time?: string
@@ -467,6 +470,7 @@ export type Database = {
         Returns: string
       }
       delete_account: { Args: Record<PropertyKey, never>; Returns: undefined }
+      delete_trip: { Args: { p_trip_id: string }; Returns: undefined }
       health_check: { Args: Record<PropertyKey, never>; Returns: boolean }
       invite_to_trip: {
         Args: { p_email: string; p_trip_id: string }
@@ -474,6 +478,7 @@ export type Database = {
       }
       is_trip_member: { Args: { target_trip_id: string }; Returns: boolean }
       is_trip_organizer: { Args: { target_trip_id: string }; Returns: boolean }
+      leave_trip: { Args: { p_trip_id: string }; Returns: undefined }
       my_invitations: {
         Args: { p_invitation_id?: string }
         Returns: {

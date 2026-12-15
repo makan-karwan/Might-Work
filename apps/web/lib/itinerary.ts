@@ -7,6 +7,7 @@
 import { cleanText, failure, success, unexpectedError, type Result } from "@/lib/result"
 import { createClient } from "@/lib/supabase/server"
 import { isId, requireTripMember } from "@/lib/trip-access"
+import { INVALID_LINK, isWebLink } from "@/lib/web-link"
 
 export type ItemKind = "transport" | "lodging" | "activity"
 export type TransportMode = "flight" | "train" | "bus" | "car" | "taxi" | "ferry" | "walk"
@@ -35,6 +36,8 @@ export type ItemInput = {
   transportMode?: TransportMode
   from?: string
   to?: string
+  // Lodging items only:
+  checkOutDate?: string // YYYY-MM-DD, from `date` to the end of the trip
 }
 
 export type ItineraryItem = {
@@ -51,12 +54,14 @@ export type ItineraryItem = {
   transportMode: TransportMode | null
   from: string | null
   to: string | null
+  checkOutDate: string | null // null for lodging saved before check-out dates existed
   addedBy: { id: string; name: string } | null
   createdAt: string
   updatedAt: string
 }
 
 const ITEM_NOT_FOUND = "Item not found"
+const ITEM_CHANGED = "Another member just changed this item. Save again to see their changes."
 const ITEM_COLUMNS = "*, creator:profiles(id, name)"
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/
@@ -81,8 +86,14 @@ export async function addItem(tripId: string, input: ItemInput): Promise<Result<
   return error ? explain(error) : success(toItem(data))
 }
 
-// US-10: change an item's details (all fields are replaced with `input`).
-export async function updateItem(itemId: string, input: ItemInput): Promise<Result<ItineraryItem>> {
+// US-10: change an item's details (all fields are replaced with `input`). `version` is the item's
+// `updatedAt` as the member last saw it. If someone has changed the item since, nothing is saved, so
+// their changes, such as a new note or link, are never overwritten unseen.
+export async function updateItem(
+  itemId: string,
+  input: ItemInput,
+  version: string
+): Promise<Result<ItineraryItem>> {
   if (!isId(itemId)) return failure(ITEM_NOT_FOUND)
   const values = validate(input)
   if (!values.ok) return values
@@ -92,11 +103,20 @@ export async function updateItem(itemId: string, input: ItemInput): Promise<Resu
     .from("itinerary_items")
     .update(values.data)
     .eq("id", itemId)
+    .eq("updated_at", version)
     .select(ITEM_COLUMNS)
     .maybeSingle()
 
   if (error) return explain(error)
-  return data ? success(toItem(data)) : failure(ITEM_NOT_FOUND)
+  if (data) return success(toItem(data))
+
+  // Nothing was saved: either the item is gone, or it is not the version the member was editing.
+  const { data: current } = await supabase
+    .from("itinerary_items")
+    .select("id")
+    .eq("id", itemId)
+    .maybeSingle()
+  return failure(current ? ITEM_CHANGED : ITEM_NOT_FOUND)
 }
 
 // US-11: delete an item.
@@ -144,6 +164,7 @@ type ItemValues = {
   transport_mode: TransportMode | null
   depart_from: string | null
   arrive_at: string | null
+  check_out_date: string | null
 }
 
 // Checks the form input (server functions can be called with anything) and turns it into columns.
@@ -166,7 +187,7 @@ function validate(input: ItemInput): Result<ItemValues> {
   if ((location?.length ?? 0) > MAX_TEXT_LENGTH) return failure("The location is too long.")
 
   const url = cleanText(input.url)
-  if (url && !isWebLink(url)) return failure("The link must start with http:// or https://.")
+  if (url && !isWebLink(url)) return failure(INVALID_LINK)
 
   let transport = { transport_mode: null, depart_from: null, arrive_at: null } as Pick<
     ItemValues,
@@ -183,6 +204,14 @@ function validate(input: ItemInput): Result<ItemValues> {
     transport = { transport_mode: mode, depart_from: from, arrive_at: to }
   }
 
+  const checkOutDate = kind === "lodging" ? String(input.checkOutDate) : null
+  if (checkOutDate !== null && !DATE_PATTERN.test(checkOutDate)) {
+    return failure("Choose a check-out date.")
+  }
+  if (checkOutDate !== null && checkOutDate < input.date) {
+    return failure("The check-out date cannot be before the check-in date.")
+  }
+
   return success({
     kind,
     title,
@@ -193,21 +222,13 @@ function validate(input: ItemInput): Result<ItemValues> {
     note,
     url,
     ...transport,
+    check_out_date: checkOutDate,
   })
 }
 
-// Only http(s) links, so a link like "javascript:..." can never be saved and shown.
-function isWebLink(value: string): boolean {
-  try {
-    const { protocol } = new URL(value)
-    return protocol === "http:" || protocol === "https:"
-  } catch {
-    return false
-  }
-}
-
 // A refused change means the item is not on one of the user's trips. The database's own
-// "The date must be within the trip dates (...)" is shown as it is; anything else is unexpected.
+// "The date must be within the trip dates (...)", and the same for the check-out date, are shown as
+// they are; anything else is unexpected.
 function explain<T>(error: { code?: string; message: string }): Result<T> {
   if (error.code === "42501") return failure(ITEM_NOT_FOUND)
   if (error.code === "23514" && error.message.startsWith("The ")) return failure(error.message)
@@ -228,6 +249,7 @@ type ItemRow = {
   transport_mode: string | null
   depart_from: string | null
   arrive_at: string | null
+  check_out_date: string | null
   created_at: string
   updated_at: string
   creator: { id: string; name: string } | null
@@ -249,6 +271,7 @@ function toItem(row: ItemRow): ItineraryItem {
     transportMode: row.transport_mode as TransportMode | null,
     from: row.depart_from,
     to: row.arrive_at,
+    checkOutDate: row.check_out_date,
     addedBy: row.creator,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
