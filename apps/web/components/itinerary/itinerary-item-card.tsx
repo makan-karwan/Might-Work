@@ -57,8 +57,8 @@ import {
   formatDuration,
   formatOverlapSummary,
   formatTimeRange,
-  isSafeHttpUrl,
 } from "@/lib/itinerary-view"
+import { isWebLink } from "@/lib/web-link"
 
 type Props = {
   item: ItineraryItem
@@ -158,7 +158,7 @@ function CardFooterBar({
   setDeleteError: (value: string) => void
   onConfirmDelete: (event: MouseEvent<HTMLButtonElement>) => void
 }) {
-  const hasSafeUrl = Boolean(item.url && isSafeHttpUrl(item.url))
+  const hasSafeUrl = Boolean(item.url && isWebLink(item.url))
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-3">

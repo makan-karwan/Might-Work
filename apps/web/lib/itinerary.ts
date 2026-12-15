@@ -7,6 +7,7 @@
 import { cleanText, failure, success, unexpectedError, type Result } from "@/lib/result"
 import { createClient } from "@/lib/supabase/server"
 import { isId, requireTripMember } from "@/lib/trip-access"
+import { INVALID_LINK, isWebLink } from "@/lib/web-link"
 
 export type ItemKind = "transport" | "lodging" | "activity"
 export type TransportMode = "flight" | "train" | "bus" | "car" | "taxi" | "ferry" | "walk"
@@ -60,6 +61,7 @@ export type ItineraryItem = {
 }
 
 const ITEM_NOT_FOUND = "Item not found"
+const ITEM_CHANGED = "Another member just changed this item. Save again to see their changes."
 const ITEM_COLUMNS = "*, creator:profiles(id, name)"
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/
@@ -84,8 +86,14 @@ export async function addItem(tripId: string, input: ItemInput): Promise<Result<
   return error ? explain(error) : success(toItem(data))
 }
 
-// US-10: change an item's details (all fields are replaced with `input`).
-export async function updateItem(itemId: string, input: ItemInput): Promise<Result<ItineraryItem>> {
+// US-10: change an item's details (all fields are replaced with `input`). `version` is the item's
+// `updatedAt` as the member last saw it. If someone has changed the item since, nothing is saved, so
+// their changes, such as a new note or link, are never overwritten unseen.
+export async function updateItem(
+  itemId: string,
+  input: ItemInput,
+  version: string
+): Promise<Result<ItineraryItem>> {
   if (!isId(itemId)) return failure(ITEM_NOT_FOUND)
   const values = validate(input)
   if (!values.ok) return values
@@ -95,11 +103,20 @@ export async function updateItem(itemId: string, input: ItemInput): Promise<Resu
     .from("itinerary_items")
     .update(values.data)
     .eq("id", itemId)
+    .eq("updated_at", version)
     .select(ITEM_COLUMNS)
     .maybeSingle()
 
   if (error) return explain(error)
-  return data ? success(toItem(data)) : failure(ITEM_NOT_FOUND)
+  if (data) return success(toItem(data))
+
+  // Nothing was saved: either the item is gone, or it is not the version the member was editing.
+  const { data: current } = await supabase
+    .from("itinerary_items")
+    .select("id")
+    .eq("id", itemId)
+    .maybeSingle()
+  return failure(current ? ITEM_CHANGED : ITEM_NOT_FOUND)
 }
 
 // US-11: delete an item.
@@ -170,7 +187,7 @@ function validate(input: ItemInput): Result<ItemValues> {
   if ((location?.length ?? 0) > MAX_TEXT_LENGTH) return failure("The location is too long.")
 
   const url = cleanText(input.url)
-  if (url && !isWebLink(url)) return failure("The link must start with http:// or https://.")
+  if (url && !isWebLink(url)) return failure(INVALID_LINK)
 
   let transport = { transport_mode: null, depart_from: null, arrive_at: null } as Pick<
     ItemValues,
@@ -207,16 +224,6 @@ function validate(input: ItemInput): Result<ItemValues> {
     ...transport,
     check_out_date: checkOutDate,
   })
-}
-
-// Only http(s) links, so a link like "javascript:..." can never be saved and shown.
-function isWebLink(value: string): boolean {
-  try {
-    const { protocol } = new URL(value)
-    return protocol === "http:" || protocol === "https:"
-  } catch {
-    return false
-  }
 }
 
 // A refused change means the item is not on one of the user's trips. The database's own

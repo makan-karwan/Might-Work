@@ -9,6 +9,7 @@ import {
   ClockIcon,
   CompassIcon,
   PlaneIcon,
+  UsersIcon,
   XIcon,
 } from "lucide-react"
 
@@ -52,6 +53,7 @@ import {
   type ItineraryItem,
   type TransportMode,
 } from "@/lib/itinerary"
+import { mergeDrafts, type FieldClash } from "@/lib/item-merge"
 import {
   ITEM_KIND_LABELS,
   ITEM_KINDS,
@@ -59,6 +61,8 @@ import {
   MAX_TITLE_LENGTH,
   TRANSPORT_MODE_LABELS,
   TRANSPORT_MODES,
+  areOverlapsConfirmed,
+  draftFromItem,
   findOverlappingItems,
   formatOverlapSummary,
   normalizeTimeInput,
@@ -66,7 +70,6 @@ import {
   type ItemDraft,
   type TripDateBounds,
 } from "@/lib/itinerary-view"
-import { success, type Result } from "@/lib/result"
 
 type Props = {
   tripId: string
@@ -74,6 +77,8 @@ type Props = {
   existingItems: readonly ItineraryItem[]
   mode: "add" | "edit"
   itemId?: string
+  // The edited item's `updatedAt` when the form was opened.
+  itemVersion?: string
   initialDraft: ItemDraft
   onSaved: (item: ItineraryItem, mode: "add" | "edit") => void
   // The trip's latest items, loaded again before saving, so the page can show them.
@@ -94,6 +99,7 @@ const LOCATION_PLACEHOLDERS: Record<ItemKind, string> = {
 }
 
 const SAVE_FALLBACK_ERROR = "Could not save the item. Please try again."
+const ITEM_DELETED_ERROR = "Another member has deleted this item, so it can no longer be changed."
 
 // Renders the matching icon for each itinerary item category.
 function KindIcon({ kind }: { kind: ItemKind }) {
@@ -108,12 +114,17 @@ export function ItineraryItemForm({
   existingItems,
   mode,
   itemId,
+  itemVersion = "",
   initialDraft,
   onSaved,
   onItemsLoaded,
   onCancel,
 }: Props) {
   const [draft, setDraft] = useState<ItemDraft>(initialDraft)
+  // The saved item the member's changes are based on.
+  const [opened, setOpened] = useState({ draft: initialDraft, version: itemVersion })
+  // Set once another member's changes were added to the form: the fields both of them changed.
+  const [mergedClashes, setMergedClashes] = useState<FieldClash[] | null>(null)
   // The overlapping items the member was warned about when they last pressed save (US-13).
   const [warnedItemIds, setWarnedItemIds] = useState<string[]>([])
   const [error, setError] = useState("")
@@ -126,12 +137,7 @@ export function ItineraryItemForm({
     editedItemId
   )
   const hasConflict = overlappingItems.length > 0
-  const conflictAcknowledged = hasConflict && wasWarnedAbout(overlappingItems)
-
-  // True when the member has already been warned about every one of these items.
-  function wasWarnedAbout(items: readonly ItineraryItem[]): boolean {
-    return items.every((item) => warnedItemIds.includes(item.id))
-  }
+  const conflictAcknowledged = hasConflict && areOverlapsConfirmed(overlappingItems, warnedItemIds)
 
   // Normalizes a valid freeform time ("9:30" or "2:15 pm") to "HH:MM" when leaving the field.
   function formatTimeOnBlur(key: "startTime" | "endTime") {
@@ -150,22 +156,38 @@ export function ItineraryItemForm({
     }
   }
 
-  // Looks for overlaps among the trip's latest items, because another member may have changed the
-  // plan since this page was opened (US-13). Gives back whether the item can be saved: no overlaps,
-  // or only ones the member has already been warned about.
-  async function checkOverlaps(input: ItemInput): Promise<Result<boolean>> {
-    const latest = await listItems(tripId)
-    if (!latest.ok) return latest
-
-    onItemsLoaded(latest.data)
-    const clashes = findOverlappingItems(input, latest.data, editedItemId)
-    if (wasWarnedAbout(clashes)) return success(true)
-
-    setWarnedItemIds(clashes.map((item) => item.id))
-    return success(false)
+  // Adds what another member has saved since the form was opened, so the member can look at it before
+  // saving their own changes on top (US-10, US-14).
+  function addOthersChanges(current: ItineraryItem) {
+    const theirs = draftFromItem(current)
+    const merged = mergeDrafts(opened.draft, draft, theirs)
+    setDraft(merged.draft)
+    setMergedClashes(merged.clashes)
+    setOpened({ draft: theirs, version: current.updatedAt })
+    setWarnedItemIds([])
   }
 
-  // Validates the draft locally, warns on overlaps before saving, then calls addItem or updateItem.
+  // Compares the form with the trip's latest items, because another member may have changed the plan
+  // since it was opened. False when the member has to look at something first, which the form shows.
+  function isReadyToSave(input: ItemInput, latestItems: readonly ItineraryItem[]): boolean {
+    const current = latestItems.find((item) => item.id === editedItemId)
+    if (editedItemId && !current) {
+      setError(ITEM_DELETED_ERROR)
+      return false
+    }
+    if (current && current.updatedAt !== opened.version) {
+      addOthersChanges(current)
+      return false
+    }
+
+    const overlaps = findOverlappingItems(input, latestItems, editedItemId)
+    if (areOverlapsConfirmed(overlaps, warnedItemIds)) return true
+
+    setWarnedItemIds(overlaps.map((item) => item.id))
+    return false
+  }
+
+  // Validates the draft locally, checks it against the latest items, then calls addItem or updateItem.
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
@@ -176,18 +198,20 @@ export function ItineraryItemForm({
     }
 
     setError("")
+    setMergedClashes(null)
     setIsSubmitting(true)
 
     try {
-      const canSave = await checkOverlaps(checked.data)
-      if (!canSave.ok) {
-        setError(canSave.error)
+      const latest = await listItems(tripId)
+      if (!latest.ok) {
+        setError(latest.error)
         return
       }
-      if (!canSave.data) return
+      onItemsLoaded(latest.data)
+      if (!isReadyToSave(checked.data, latest.data)) return
 
       const result = editedItemId
-        ? await updateItem(editedItemId, checked.data)
+        ? await updateItem(editedItemId, checked.data, opened.version)
         : await addItem(tripId, checked.data)
 
       if (!result.ok) {
@@ -434,6 +458,28 @@ export function ItineraryItemForm({
               placeholder="Booking reference or reminders (optional)"
             />
           </div>
+
+          {mergedClashes && (
+            <Alert>
+              <UsersIcon />
+              <AlertTitle>Another member changed this item</AlertTitle>
+              <AlertDescription>
+                <p>Their changes are now in the form too. Check the item, then save again.</p>
+                {mergedClashes.length > 0 && (
+                  <>
+                    <p>You both changed these, and the form has your version:</p>
+                    <ul className="list-disc ps-5">
+                      {mergedClashes.map(({ label, theirs }) => (
+                        <li key={label} className="break-words">
+                          {label}: {theirs ? `they wrote “${theirs}”` : "they removed it"}
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+              </AlertDescription>
+            </Alert>
+          )}
 
           {hasConflict && (
             <Alert className="border-amber-500/40 bg-amber-500/10 text-amber-900 after:bg-amber-500 dark:text-amber-200">

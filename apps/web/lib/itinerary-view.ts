@@ -7,6 +7,7 @@ import type {
   TransportMode,
 } from "@/lib/itinerary"
 import { cleanText, failure, success, type Result } from "@/lib/result"
+import { INVALID_LINK, isWebLink } from "@/lib/web-link"
 
 export const ITEM_KINDS: readonly ItemKind[] = [
   "activity",
@@ -262,16 +263,6 @@ export function groupItemsByDay(
   })
 }
 
-// Allows only http(s) URLs so unsafe schemes are never saved or rendered as links (US-14).
-export function isSafeHttpUrl(value: string): boolean {
-  try {
-    const { protocol } = new URL(value)
-    return protocol === "http:" || protocol === "https:"
-  } catch {
-    return false
-  }
-}
-
 // Creates a blank form draft pre-filled with the selected trip date.
 export function createEmptyDraft(defaultDate: string): ItemDraft {
   return {
@@ -391,8 +382,8 @@ export function validateItemDraft(
   }
 
   const url = cleanText(draft.url)
-  if (url && !isSafeHttpUrl(url)) {
-    return failure("The link must start with http:// or https://.")
+  if (url && !isWebLink(url)) {
+    return failure(INVALID_LINK)
   }
 
   const note = cleanText(draft.note)
@@ -458,6 +449,15 @@ export function findOverlappingItems(
       (item) => item.id !== excludeItemId && slotsOverlap(normalizedSlot, item)
     )
     .sort(compareItineraryItems)
+}
+
+// True when the member has been warned about every one of these overlaps, so the item can be saved. An
+// overlap that turned up after the warning still needs its own warning (US-13).
+export function areOverlapsConfirmed(
+  overlaps: readonly ItineraryItem[],
+  warnedItemIds: readonly string[]
+): boolean {
+  return overlaps.every((item) => warnedItemIds.includes(item.id))
 }
 
 // Maps each conflicting item id to the other items it overlaps on the same day.
