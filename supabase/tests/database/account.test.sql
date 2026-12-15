@@ -92,7 +92,11 @@ select throws_ok(
   $$ delete from public.destinations $$, '42501', null, 'Users cannot delete destinations'
 );
 select pg_temp.act_as(null);
-select throws_ok('select * from public.destinations', '42501', null, 'Visitors cannot read destinations');
+select results_eq(
+  $$ select country from public.destinations where lower(city) like 'test%' $$,
+  array['Testland'],
+  'Visitors can search destinations before they log in (US-04)'
+);
 select pg_temp.act_as_admin();
 select throws_ok(
   $$ insert into public.destinations (city, country) values ('Test City', 'Testland') $$,

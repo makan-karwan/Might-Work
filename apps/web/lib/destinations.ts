@@ -1,12 +1,14 @@
 "use server"
 
-// City search for the trip destination (issue #62, US-04).
+// City search for the trip destination (issue #62, US-04). Visitors can search too, so people can
+// look around before they register.
 
-import { cleanText, failure, NOT_LOGGED_IN, success, unexpectedError, type Result } from "@/lib/result"
+import { cleanText, success, unexpectedError, type Result } from "@/lib/result"
 import { createClient } from "@/lib/supabase/server"
-import { getUserId } from "@/lib/trip-access"
 
-export type City = { id: number; city: string; country: string }
+export type City = { id: number; city: string; country: string; imageUrl: string | null }
+
+const CITY_COLUMNS = "id, city, country, image_url"
 
 // The Create a trip form shows at most this many suggestions.
 const MAX_RESULTS = 6
@@ -21,13 +23,11 @@ export async function searchCities(query: string): Promise<Result<City[]>> {
   if (!text) return success([])
 
   const supabase = await createClient()
-  if (!(await getUserId(supabase))) return failure(NOT_LOGGED_IN)
-
   // % and _ are wildcards in a LIKE pattern, so match them literally.
   const pattern = `%${text.replace(/[\\%_]/g, (char) => `\\${char}`)}%`
   const { data, error } = await supabase
     .from("destinations")
-    .select("id, city, country")
+    .select(CITY_COLUMNS)
     .ilike("city", pattern)
     .order("city", { ascending: true })
     .limit(CANDIDATES)
@@ -35,7 +35,27 @@ export async function searchCities(query: string): Promise<Result<City[]>> {
   if (error) return unexpectedError(error)
 
   const lower = text.toLowerCase()
-  const startsWith = (city: City) => city.city.toLowerCase().startsWith(lower)
-  const sorted = [...data.filter(startsWith), ...data.filter((city) => !startsWith(city))]
-  return success(sorted.slice(0, MAX_RESULTS))
+  const startsWith = (row: CityRow) => row.city.toLowerCase().startsWith(lower)
+  const sorted = [...data.filter(startsWith), ...data.filter((row) => !startsWith(row))]
+  return success(sorted.slice(0, MAX_RESULTS).map(toCity))
+}
+
+// One city, for a link that already says where to go. Null when there is no such city or it cannot
+// be loaded: the person can still search for one.
+export async function getCity(id: number): Promise<City | null> {
+  if (!Number.isSafeInteger(id)) return null
+
+  const supabase = await createClient()
+  const { data } = await supabase
+    .from("destinations")
+    .select(CITY_COLUMNS)
+    .eq("id", id)
+    .maybeSingle()
+  return data && toCity(data)
+}
+
+type CityRow = { id: number; city: string; country: string; image_url: string | null }
+
+function toCity(row: CityRow): City {
+  return { id: row.id, city: row.city, country: row.country, imageUrl: row.image_url }
 }

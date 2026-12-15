@@ -119,13 +119,14 @@ Trips and invitations (T3, issue #20):
 
 | Page | What it shows |
 | --- | --- |
+| `/` | For visitors: search for a city before logging in (US-04). Anyone logged in goes to My trips |
 | `/trips` | My trips (US-08): every trip you belong to, and the invitations waiting for you (US-07) |
 | `/trips/new` | Create a trip (US-05), with the city search (US-04) |
 | `/trips/<id>` | One trip and its Members section, where the organizer invites people (US-06) |
 | `/invitations` | Your invitations. The invitation email leads here, and new users choose a name and password first |
 | `/invitations/<id>` | One invitation, with Accept (US-07). This is the link people are sent |
 
-`/` opens My trips. Anyone who is not logged in is sent to `/accounts?next=<page>`. After logging in
+On every other page, anyone who is not logged in is sent to `/accounts?next=<page>`. After logging in
 or registering, the accounts page goes to `safeNextPath(next)` from `apps/web/lib/paths.ts`, so people
 come back to the invitation they opened (US-07), also when they have to confirm their email first.
 `safeNextPath` only allows pages on this site.
