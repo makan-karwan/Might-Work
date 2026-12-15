@@ -53,7 +53,8 @@ Then import it with `import { Button } from "@workspace/ui/components/button"`.
 
 The database is a hosted Supabase project (Postgres + Auth). The schema lives in
 `supabase/migrations`, starter destinations in `supabase/seed.sql`, and database tests in
-`supabase/tests`.
+`supabase/tests`. The city search covers the world's cities (15,000+ people) from
+[GeoNames](https://www.geonames.org) (CC BY 4.0), loaded by a generated migration.
 
 **First-time set-up**
 
@@ -77,6 +78,7 @@ pnpm exec supabase migration new <name>   # create a new migration file, then wr
 pnpm db:push                              # apply new migrations (and the seed) to the project
 pnpm db:test                              # run the database tests
 pnpm db:types                             # regenerate apps/web/lib/supabase/database.types.ts
+pnpm db:cities                            # refresh the cities from GeoNames (writes a new migration)
 ```
 
 Never edit a migration that has already been pushed; add a new one instead.
