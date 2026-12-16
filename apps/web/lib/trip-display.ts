@@ -1,6 +1,11 @@
 // How trips and people look on the trip pages (issue #20): status names, colours and initials.
 
+import type { City } from "@/lib/destinations"
 import type { TripStatus } from "@/lib/trips"
+
+export function cityLocation(city: Pick<City, "region" | "country">): string {
+  return [city.region, city.country].filter(Boolean).join(", ")
+}
 
 // The trip states of the P4 state machine, as the trip pages name them.
 export const TRIP_STATUS_LABELS: Record<TripStatus, string> = {
