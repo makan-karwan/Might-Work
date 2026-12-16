@@ -5,6 +5,7 @@ import {
   expensesPath,
   invitationPath,
   invitationUrl,
+  itineraryExportPath,
   itineraryPath,
   loginPath,
   MY_TRIPS_PATH,
@@ -25,6 +26,7 @@ describe("page paths", () => {
 
   it("builds the other pages of a trip", () => {
     expect(itineraryPath(ID)).toBe(`/trips/${ID}/itinerary`)
+    expect(itineraryExportPath(ID)).toBe(`/trips/${ID}/itinerary/print`)
     expect(expensesPath(ID)).toBe(`/trips/${ID}/expenses`)
   })
 
