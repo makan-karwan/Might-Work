@@ -9,7 +9,7 @@ import {
 } from "./trip-form"
 
 const TODAY = "2026-12-12"
-const ISTANBUL = { id: 5, city: "Istanbul", country: "Türkiye", imageUrl: null }
+const ISTANBUL = { id: 5, city: "Istanbul", country: "Türkiye", region: "Istanbul", imageUrl: null }
 const valid: NewTripForm = {
   destination: ISTANBUL,
   startDate: "2026-12-20",
