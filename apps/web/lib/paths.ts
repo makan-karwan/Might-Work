@@ -35,6 +35,11 @@ export function itineraryPath(tripId: string): string {
   return `${tripPath(tripId)}/itinerary`
 }
 
+// A trip's itinerary laid out for printing or saving as a PDF file (US-19).
+export function itineraryExportPath(tripId: string): string {
+  return `${itineraryPath(tripId)}/print`
+}
+
 // A trip's shared expenses, and who owes whom (US-17, US-18).
 export function expensesPath(tripId: string): string {
   return `${tripPath(tripId)}/expenses`

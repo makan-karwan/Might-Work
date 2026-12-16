@@ -3,7 +3,15 @@
 // Live-updating shared itinerary page body: syncs banner status, member count and items every 5s.
 
 import { useState } from "react"
-import { CalendarDaysIcon, MapPinIcon, UsersIcon } from "lucide-react"
+import Link from "next/link"
+import {
+  CalendarDaysIcon,
+  FileDownIcon,
+  MapPinIcon,
+  UsersIcon,
+} from "lucide-react"
+
+import { Button } from "@workspace/ui/components/button"
 
 import { ItinerarySection } from "@/components/itinerary/itinerary-section"
 import { InviteMembersDialog } from "@/components/trip/invite-members-dialog"
@@ -16,6 +24,7 @@ import {
   applyLiveTripChanges,
   deriveLiveTripStatus,
 } from "@/lib/live-updates"
+import { itineraryExportPath } from "@/lib/paths"
 import type { Result } from "@/lib/result"
 import { safeCall } from "@/lib/safe-call"
 import type { TripChanges } from "@/lib/trip-changes"
@@ -139,12 +148,21 @@ export function TripItineraryLive({
         items={items}
         onItemsChange={setItems}
         toolbarActions={
-          <InviteMembersDialog
-            trip={trip}
-            currentUserId={currentUserId}
-            invitations={invitations}
-            onInvited={handleInvited}
-          />
+          <>
+            {/* US-19: one click opens the printable itinerary and its "Save as PDF" dialog. */}
+            <Button size="sm" variant="outline" asChild>
+              <Link href={itineraryExportPath(trip.id)}>
+                <FileDownIcon className="size-3.5" aria-hidden />
+                Export PDF
+              </Link>
+            </Button>
+            <InviteMembersDialog
+              trip={trip}
+              currentUserId={currentUserId}
+              invitations={invitations}
+              onInvited={handleInvited}
+            />
+          </>
         }
       />
     </div>
