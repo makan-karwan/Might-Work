@@ -14,9 +14,10 @@ select views_are('public', array['trip_overview'], 'The public schema has exactl
 select bag_eq(
   $$ select proname::text from pg_proc
      where pronamespace = 'public'::regnamespace and proname <> 'rls_auto_enable' $$,
-  array['accept_invitation', 'check_item_date', 'create_trip', 'delete_account', 'handle_new_user', 'health_check',
-        'invite_to_trip', 'is_trip_member', 'is_trip_organizer', 'log_trip_change', 'my_invitations',
-        'set_updated_at', 'shares_trip_with'],
+  array['accept_invitation', 'check_item_date', 'create_trip', 'delete_account', 'delete_trip',
+        'handle_new_user', 'health_check', 'invite_to_trip', 'is_trip_member', 'is_trip_organizer',
+        'leave_trip', 'log_trip_change', 'my_invitations', 'search_cities', 'set_updated_at',
+        'shares_trip_with'],
   'The public schema has exactly the expected functions'
 );
 
@@ -30,8 +31,9 @@ select is_empty(
      from pg_class c, lateral (values ('select'), ('insert'), ('update'), ('delete'), ('truncate'),
                                       ('references'), ('trigger'), ('maintain')) as p (privilege_type)
      where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'v')
-       and has_table_privilege('anon', c.oid, p.privilege_type) $$,
-  'Visitors who are not logged in have no access to any table or view'
+       and has_table_privilege('anon', c.oid, p.privilege_type)
+       and not (c.relname = 'destinations' and p.privilege_type = 'select') $$,
+  'Visitors who are not logged in can only read the destinations'
 );
 select is_empty(
   $$ select c.relname, p.privilege_type
@@ -42,10 +44,10 @@ select is_empty(
 );
 select is_empty(
   $$ select p.proname from pg_proc p
-     where p.pronamespace = 'public'::regnamespace and p.proname <> 'health_check'
+     where p.pronamespace = 'public'::regnamespace and p.proname not in ('health_check', 'search_cities')
        and p.prorettype <> 'event_trigger'::regtype
        and has_function_privilege('anon', p.oid, 'execute') $$,
-  'Visitors who are not logged in can only call health_check'
+  'Visitors who are not logged in can only call health_check and search_cities'
 );
 select is_empty(
   $$ select p.proname from pg_proc p
@@ -75,7 +77,7 @@ select has_trigger('public', 'itinerary_items', 'itinerary_items_check_date', 'I
 
 select policies_are('public', 'profiles',
   array['Read own and fellow members'' profiles', 'Update own profile']);
-select policies_are('public', 'destinations', array['Logged-in users read destinations']);
+select policies_are('public', 'destinations', array['Everyone reads destinations']);
 select policies_are('public', 'trips', array['Members read their trips', 'Organizer updates the trip']);
 select policies_are('public', 'trip_members', array['Members see who is on the trip']);
 select policies_are('public', 'invitations',

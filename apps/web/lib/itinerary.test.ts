@@ -9,6 +9,7 @@ vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }))
 
 const TRIP = "10000000-0000-0000-0000-000000000001"
 const ITEM = "30000000-0000-0000-0000-000000000001"
+const VERSION = "2026-12-11T10:00:00Z"
 let supabase: FakeSupabase
 
 beforeEach(() => {
@@ -44,6 +45,7 @@ const flightRow = {
   transport_mode: "flight",
   depart_from: "Erbil",
   arrive_at: "Istanbul",
+  check_out_date: null,
   created_at: "2026-12-11T10:00:00Z",
   updated_at: "2026-12-11T10:00:00Z",
   creator: { id: "u1", name: "Alice" },
@@ -63,6 +65,7 @@ const flightItem = {
   transportMode: "flight",
   from: "Erbil",
   to: "Istanbul",
+  checkOutDate: null,
   addedBy: { id: "u1", name: "Alice" },
   createdAt: "2026-12-11T10:00:00Z",
   updatedAt: "2026-12-11T10:00:00Z",
@@ -80,6 +83,16 @@ const flightValues = {
   transport_mode: "flight",
   depart_from: "Erbil",
   arrive_at: "Istanbul",
+  check_out_date: null,
+}
+
+const hotel: ItemInput = {
+  kind: "lodging",
+  title: "Hotel",
+  date: "2027-01-10",
+  startTime: "14:00",
+  endTime: "15:00",
+  checkOutDate: "2027-01-12",
 }
 
 function asMember() {
@@ -94,6 +107,32 @@ describe("addItem", () => {
 
     expect(await addItem(TRIP, flight)).toEqual({ ok: true, data: flightItem })
     expect(insert.calls).toContainEqual(["insert", [{ ...flightValues, trip_id: TRIP }]])
+  })
+
+  it("saves the check-out date of lodging, and gives it back (US-09)", async () => {
+    asMember()
+    const insert = fakeQuery({
+      data: { ...flightRow, kind: "lodging", check_out_date: "2027-01-12" },
+    })
+    supabase.from.mockReturnValueOnce(insert)
+
+    const result = await addItem(TRIP, hotel)
+
+    expect(insert.calls[0]).toEqual([
+      "insert",
+      [expect.objectContaining({ kind: "lodging", check_out_date: "2027-01-12" })],
+    ])
+    expect(result.ok && result.data.checkOutDate).toBe("2027-01-12")
+  })
+
+  it("drops a check-out date from other kinds of item", async () => {
+    asMember()
+    const insert = fakeQuery({ data: flightRow })
+    supabase.from.mockReturnValueOnce(insert)
+
+    await addItem(TRIP, { ...flight, checkOutDate: "2027-01-12" })
+
+    expect(insert.calls[0]).toEqual(["insert", [{ ...flightValues, trip_id: TRIP }]])
   })
 
   it("drops transport details from other kinds of item", async () => {
@@ -121,6 +160,12 @@ describe("addItem", () => {
 
   it.each([
     [{ ...flight, kind: "party" }, "Choose transport, lodging or activity."],
+    [{ ...hotel, checkOutDate: undefined }, "Choose a check-out date."],
+    [{ ...hotel, checkOutDate: "Friday" }, "Choose a check-out date."],
+    [
+      { ...hotel, checkOutDate: "2027-01-09" },
+      "The check-out date cannot be before the check-in date.",
+    ],
     [null, "Choose transport, lodging or activity."],
     [{ ...flight, title: "" }, "Enter a title (up to 200 characters)."],
     [{ ...flight, title: "x".repeat(201) }, "Enter a title (up to 200 characters)."],
@@ -130,8 +175,9 @@ describe("addItem", () => {
     [{ ...flight, endTime: "06:00" }, "The end time must be after the start time."],
     [{ ...flight, endTime: "05:00" }, "The end time must be after the start time."],
     [{ ...flight, location: "x".repeat(201) }, "The location is too long."],
-    [{ ...flight, url: "javascript:alert(1)" }, "The link must start with http:// or https://."],
-    [{ ...flight, url: "not a link" }, "The link must start with http:// or https://."],
+    [{ ...flight, url: "javascript:alert(1)" }, "Enter a full web link, such as https://example.com."],
+    [{ ...flight, url: "not a link" }, "Enter a full web link, such as https://example.com."],
+    [{ ...flight, url: "https:example.org" }, "Enter a full web link, such as https://example.com."],
     [{ ...flight, transportMode: "rocket" }, "Choose the form of transport."],
     [{ ...flight, from: " " }, "Enter where you are leaving from and where you are going."],
     [{ ...flight, to: undefined }, "Enter where you are leaving from and where you are going."],
@@ -175,17 +221,43 @@ describe("updateItem", () => {
     const update = fakeQuery({ data: flightRow })
     supabase.from.mockReturnValueOnce(update)
 
-    expect(await updateItem(ITEM, flight)).toEqual({ ok: true, data: flightItem })
+    expect(await updateItem(ITEM, flight, VERSION)).toEqual({ ok: true, data: flightItem })
     expect(update.calls).toContainEqual(["update", [flightValues]])
     expect(update.calls).toContainEqual(["eq", ["id", ITEM]])
   })
 
+  it.each([
+    ["changes", "Gate B4", "https://airline.example/check-in"],
+    ["removes", null, null],
+  ])("%s the note and link (US-14)", async (_action, note, url) => {
+    const update = fakeQuery({ data: { ...flightRow, note, url } })
+    supabase.from.mockReturnValueOnce(update)
+
+    const input = { ...flight, note: note ?? undefined, url: url ?? undefined }
+    const result = await updateItem(ITEM, input, VERSION)
+
+    expect(update.calls).toContainEqual(["update", [{ ...flightValues, note, url }]])
+    expect(result.ok && [result.data.note, result.data.url]).toEqual([note, url])
+  })
+
+  it("does not overwrite what another member saved in the meantime", async () => {
+    const update = fakeQuery({ data: null })
+    supabase.from.mockReturnValueOnce(update)
+    supabase.from.mockReturnValueOnce(fakeQuery({ data: { id: ITEM } }))
+
+    expect(await updateItem(ITEM, flight, VERSION)).toEqual({
+      ok: false,
+      error: "Another member just changed this item. Save again to see their changes.",
+    })
+    expect(update.calls).toContainEqual(["eq", ["updated_at", VERSION]])
+  })
+
   it("says Item not found for an invalid id", async () => {
-    expect(await updateItem("x", flight)).toEqual({ ok: false, error: "Item not found" })
+    expect(await updateItem("x", flight, VERSION)).toEqual({ ok: false, error: "Item not found" })
   })
 
   it("checks the input before saving", async () => {
-    expect(await updateItem(ITEM, { ...flight, title: "" })).toEqual({
+    expect(await updateItem(ITEM, { ...flight, title: "" }, VERSION)).toEqual({
       ok: false,
       error: "Enter a title (up to 200 characters).",
     })
@@ -193,14 +265,15 @@ describe("updateItem", () => {
 
   it("says Item not found when the item is not on the user's trips", async () => {
     supabase.from.mockReturnValueOnce(fakeQuery({ data: null }))
+    supabase.from.mockReturnValueOnce(fakeQuery({ data: null }))
 
-    expect(await updateItem(ITEM, flight)).toEqual({ ok: false, error: "Item not found" })
+    expect(await updateItem(ITEM, flight, VERSION)).toEqual({ ok: false, error: "Item not found" })
   })
 
   it("says Item not found when the change is refused", async () => {
     supabase.from.mockReturnValueOnce(fakeQuery({ error: { code: "42501", message: "denied" } }))
 
-    expect(await updateItem(ITEM, flight)).toEqual({ ok: false, error: "Item not found" })
+    expect(await updateItem(ITEM, flight, VERSION)).toEqual({ ok: false, error: "Item not found" })
   })
 })
 

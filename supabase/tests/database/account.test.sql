@@ -2,7 +2,7 @@
 begin;
 \ir _setup.psql
 
-select plan(21);
+select plan(25);
 
 -- Give Bob some data on the test trip, so we can check what happens to it.
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000b', 'bob@example.com');
@@ -92,12 +92,42 @@ select throws_ok(
   $$ delete from public.destinations $$, '42501', null, 'Users cannot delete destinations'
 );
 select pg_temp.act_as(null);
-select throws_ok('select * from public.destinations', '42501', null, 'Visitors cannot read destinations');
+select results_eq(
+  $$ select country from public.destinations where lower(city) like 'test%' $$,
+  array['Testland'],
+  'Visitors can search destinations before they log in (US-04)'
+);
 select pg_temp.act_as_admin();
+select lives_ok(
+  $$ insert into public.destinations (city, country, geonames_id) values
+       ('Springfield', 'Testland', 900000001), ('Springfield', 'Testland', 900000002) $$,
+  'One country can have several cities with the same name'
+);
 select throws_ok(
-  $$ insert into public.destinations (city, country) values ('Test City', 'Testland') $$,
+  $$ insert into public.destinations (city, country, geonames_id) values ('Springfield', 'Testland', 900000001) $$,
   '23505', null,
-  'The same city and country cannot be added twice'
+  'The same GeoNames city cannot be added twice'
+);
+
+-- City search (US-04)
+insert into public.destinations (city, country, ascii_name, population) values
+  ('Qzxópolis', 'Testland', 'Qzxopolis', 10),
+  ('Qzxa', 'Testland', 'Qzxa', 1),
+  ('Bigqzxville', 'Testland', 'Bigqzxville', 1000);
+select pg_temp.act_as(null);
+select results_eq(
+  $$ select city from public.search_cities('QZX') $$,
+  array['Qzxópolis', 'Qzxa', 'Bigqzxville'],
+  'Visitors can search; names that start with the text come first, then bigger cities'
+);
+select results_eq(
+  $$ select city from public.search_cities(' qzxopolis ') $$,
+  array['Qzxópolis'],
+  'The search matches names typed without accents'
+);
+select is_empty(
+  $$ select city from public.search_cities('q_x%') $$,
+  'The search matches % and _ literally'
 );
 
 -- Health check

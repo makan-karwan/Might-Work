@@ -1,3 +1,4 @@
+import { headers } from "next/headers"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { createClient } from "@/lib/supabase/server"
@@ -12,6 +13,7 @@ import {
   register,
 } from "./accounts"
 
+vi.mock("next/headers", () => ({ headers: vi.fn() }))
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }))
 
 let supabase: FakeSupabase
@@ -24,6 +26,10 @@ beforeEach(() => {
 describe("register", () => {
   const valid = { name: "  Alice ", email: " Alice@Example.com ", password: "secret1" }
 
+  beforeEach(() => {
+    vi.mocked(headers).mockResolvedValue(new Headers({ origin: "https://rebaz.test" }) as never)
+  })
+
   it("signs up with the trimmed name and lower-case email", async () => {
     supabase.auth.signUp.mockResolvedValue({
       data: { user: { identities: [{}] }, session: {} },
@@ -35,10 +41,50 @@ describe("register", () => {
     expect(supabase.auth.signUp).toHaveBeenCalledWith({
       email: "alice@example.com",
       password: "secret1",
-      options: { data: { name: "Alice" } },
+      options: {
+        data: { name: "Alice" },
+        emailRedirectTo: "https://rebaz.test/api/auth/confirm?next=%2Ftrips",
+      },
     })
     expect(result).toEqual({ ok: true, data: { needsConfirmation: false } })
   })
+
+  it.each([
+    ["/invitations/abc", "%2Finvitations%2Fabc"],
+    ["https://evil.test/", "%2Ftrips"],
+    [42, "%2Ftrips"],
+  ])("makes the confirmation email lead to the next page (%s)", async (next, expected) => {
+    supabase.auth.signUp.mockResolvedValue({
+      data: { user: { identities: [{}] }, session: null },
+      error: null,
+    })
+
+    await register({ ...valid, next } as never)
+
+    expect(supabase.auth.signUp).toHaveBeenCalledWith(
+      expect.objectContaining({
+        options: expect.objectContaining({
+          emailRedirectTo: `https://rebaz.test/api/auth/confirm?next=${expected}`,
+        }),
+      })
+    )
+  })
+
+  it.each([[{}], [{ origin: "null" }]])(
+    "leaves the link to Supabase without a usable origin (%o)",
+    async (requestHeaders) => {
+      vi.mocked(headers).mockResolvedValue(new Headers(requestHeaders as HeadersInit) as never)
+      supabase.auth.signUp.mockResolvedValue({
+        data: { user: { identities: [{}] }, session: null },
+        error: null,
+      })
+
+      expect(await register(valid)).toEqual({ ok: true, data: { needsConfirmation: true } })
+      expect(supabase.auth.signUp).toHaveBeenCalledWith(
+        expect.objectContaining({ options: { data: { name: "Alice" }, emailRedirectTo: undefined } })
+      )
+    }
+  )
 
   it("says when the user must confirm their email first", async () => {
     supabase.auth.signUp.mockResolvedValue({

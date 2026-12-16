@@ -31,7 +31,13 @@ export type FakeSupabase = {
   from: Mock<(table: string) => FakeQuery>
   rpc: Mock<(fn: string, args?: object) => Promise<QueryResult>>
   auth: Record<
-    "signUp" | "signInWithPassword" | "signOut" | "getUser" | "updateUser" | "verifyOtp",
+    | "signUp"
+    | "signInWithPassword"
+    | "signOut"
+    | "getUser"
+    | "updateUser"
+    | "verifyOtp"
+    | "exchangeCodeForSession",
     Mock<(...args: unknown[]) => Promise<unknown>>
   >
 }
@@ -49,6 +55,7 @@ export function fakeSupabase(): FakeSupabase {
       getUser: vi.fn(async () => ({ data: { user: null }, error: null })),
       updateUser: vi.fn(),
       verifyOtp: vi.fn(),
+      exchangeCodeForSession: vi.fn(),
     },
   }
 }
