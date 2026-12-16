@@ -1,20 +1,25 @@
-import { cn } from "@workspace/ui/lib/utils"
+﻿import { cn } from "@workspace/ui/lib/utils"
 
+import { CoverPhoto } from "@/components/cover-photo"
 import { destinationColor } from "@/lib/trip-display"
 
 // Bold display styling in Inter for destination names, day stamps and card headings.
 export const DESTINATION_FONT = "font-sans font-bold tracking-tight"
 
-// The coloured block behind a destination's name on trip cards, invitations and the trip page.
-// Each city keeps its own colour; past trips are greyed out. Issue #56 will add city photos, with
-// this colour as the fallback.
+// Keep the city colour beneath the photo and mute the whole cover for past trips.
 export function DestinationCover({
   city,
+  imageUrl,
+  sizes,
+  attribution,
   muted = false,
   className,
   children,
 }: {
   city: string
+  sizes?: string
+  imageUrl?: string | null
+  attribution?: React.ReactNode
   muted?: boolean
   className?: string
   children: React.ReactNode
@@ -22,13 +27,18 @@ export function DestinationCover({
   return (
     <div
       className={cn(
-        "flex flex-col justify-end text-white",
+        "relative isolate flex flex-col justify-end overflow-hidden text-white",
         muted && "saturate-[.35]",
         className
       )}
       style={{ backgroundColor: destinationColor(city) }}
     >
       {children}
+      {imageUrl && (
+        <CoverPhoto key={imageUrl} imageUrl={imageUrl} sizes={sizes}>
+          {attribution}
+        </CoverPhoto>
+      )}
     </div>
   )
 }
