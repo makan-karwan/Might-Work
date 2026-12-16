@@ -1,10 +1,13 @@
-import Link from "next/link"
+﻿import Link from "next/link"
 import { ListChecksIcon, UsersIcon } from "lucide-react"
 
 import { Card, CardContent } from "@workspace/ui/components/card"
 import { cn } from "@workspace/ui/lib/utils"
 
-import { DESTINATION_FONT, DestinationCover } from "@/components/destination-cover"
+import {
+  DESTINATION_FONT,
+  DestinationCover,
+} from "@/components/destination-cover"
 import { TripStatusBadge } from "@/components/trip-status-badge"
 import { formatDateRange, tripLengthInDays } from "@/lib/dates"
 import { tripPath } from "@/lib/paths"
@@ -21,19 +24,28 @@ export function TripCard({ trip }: { trip: TripSummary }) {
       href={tripPath(trip.id)}
       className="group/trip block h-full outline-none focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-background"
     >
-      <Card size="sm" className="h-full gap-0 py-0 transition-shadow group-hover/trip:shadow-md">
+      <Card
+        size="sm"
+        className="h-full gap-0 py-0 transition-shadow group-hover/trip:shadow-md"
+      >
         <DestinationCover
           city={trip.city}
+          imageUrl={trip.imageUrl}
+          sizes="(min-width: 1024px) 24rem, (min-width: 640px) 50vw, 100vw"
           muted={trip.status === "completed"}
           className="h-32 px-(--card-spacing) py-4"
         >
-          <p className={cn(DESTINATION_FONT, "truncate text-4xl leading-none")}>{trip.city}</p>
+          <p className={cn(DESTINATION_FONT, "truncate text-4xl leading-none")}>
+            {trip.city}
+          </p>
           <p className="mt-1 truncate text-sm text-white/80">{trip.country}</p>
         </DestinationCover>
         <CardContent className="flex flex-1 flex-col gap-4 py-(--card-spacing)">
           <div className="flex items-start justify-between gap-3">
             <div className="flex min-w-0 flex-col gap-0.5">
-              {trip.title && <p className="truncate font-medium">{trip.title}</p>}
+              {trip.title && (
+                <p className="truncate font-medium">{trip.title}</p>
+              )}
               <p>{formatDateRange(trip.startDate, trip.endDate)}</p>
               <p className="text-muted-foreground">{countLabel(days, "day")}</p>
             </div>

@@ -1,10 +1,17 @@
 import { CalendarDaysIcon, MapPinIcon } from "lucide-react"
 
 import { AvatarGroup, AvatarGroupCount } from "@workspace/ui/components/avatar"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@workspace/ui/components/tooltip"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@workspace/ui/components/tooltip"
 import { cn } from "@workspace/ui/lib/utils"
 
-import { DESTINATION_FONT, DestinationCover } from "@/components/destination-cover"
+import {
+  DESTINATION_FONT,
+  DestinationCover,
+} from "@/components/destination-cover"
 import { MemberAvatar } from "@/components/member-avatar"
 import { TripStatusBadge } from "@/components/trip-status-badge"
 import { formatDateRange, tripLengthInDays } from "@/lib/dates"
@@ -23,6 +30,20 @@ export function TripHeader({ trip }: { trip: TripDetails }) {
   return (
     <DestinationCover
       city={trip.city}
+      imageUrl={trip.imageUrl}
+      attribution={
+        trip.imageCredit &&
+        trip.imageSourceUrl && (
+          <a
+            href={trip.imageSourceUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="max-w-full self-end text-xs break-words underline underline-offset-2"
+          >
+            Photo: {trip.imageCredit}
+          </a>
+        )
+      }
       muted={trip.status === "completed"}
       className="min-h-52 gap-6 p-6 md:p-8"
     >
@@ -30,8 +51,17 @@ export function TripHeader({ trip }: { trip: TripDetails }) {
         <div className="flex min-w-0 flex-col gap-3">
           <TripStatusBadge status={trip.status} className="text-white" />
           <div className="flex min-w-0 flex-col gap-1">
-            {trip.title && <p className="truncate text-sm font-medium text-white/85">{trip.title}</p>}
-            <h1 className={cn(DESTINATION_FONT, "text-5xl leading-none break-words md:text-7xl")}>
+            {trip.title && (
+              <p className="truncate text-sm font-medium text-white/85">
+                {trip.title}
+              </p>
+            )}
+            <h1
+              className={cn(
+                DESTINATION_FONT,
+                "text-5xl leading-none break-words md:text-7xl"
+              )}
+            >
               {trip.city}
             </h1>
           </div>
