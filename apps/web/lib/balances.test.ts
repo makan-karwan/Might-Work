@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { computeBalances, settleUp } from "./balances"
+import { computeBalances, DELETED_ACCOUNT, settleUp } from "./balances"
 
 const sum = (values: { balance: number }[]) =>
   Math.round(values.reduce((total, v) => total + v.balance * 100, 0))
@@ -34,19 +34,61 @@ describe("computeBalances", () => {
     expect(sum(balances)).toBe(0)
   })
 
-  it("still shares an expense whose payer has left, without crediting anyone", () => {
+  it("credits a payer who has left the trip on a line of their own, so the balances add up to zero", () => {
     const balances = computeBalances(
       [
-        { amount: 20, payerId: null },
+        { amount: 20, payerId: "gone" },
+        { amount: 10, payerId: "a" },
         { amount: 20, payerId: "gone" },
       ],
       ["a", "b"]
     )
 
     expect(balances).toEqual([
-      { userId: "a", balance: -20 },
-      { userId: "b", balance: -20 },
+      { userId: "a", balance: -15 },
+      { userId: "b", balance: -25 },
+      { userId: "gone", balance: 40, former: true },
     ])
+    expect(sum(balances)).toBe(0)
+  })
+
+  it("credits payers who deleted their account on one shared line", () => {
+    const balances = computeBalances(
+      [
+        { amount: 20, payerId: null },
+        { amount: 10, payerId: "gone" },
+        { amount: 5, payerId: null },
+      ],
+      ["a", "b"]
+    )
+
+    expect(balances).toEqual([
+      { userId: "a", balance: -17.5 },
+      { userId: "b", balance: -17.5 },
+      { userId: DELETED_ACCOUNT, balance: 25, former: true },
+      { userId: "gone", balance: 10, former: true },
+    ])
+    expect(sum(balances)).toBe(0)
+  })
+
+  it("leaves former members out of the suggested payments", () => {
+    const balances = computeBalances(
+      [
+        { amount: 90, payerId: "gone" },
+        { amount: 30, payerId: "a" },
+      ],
+      ["a", "b", "c"]
+    )
+
+    // Shares are 40 each, so every member owes and none of them is owed: what "gone" is owed is
+    // settled outside the app, so there is nothing to suggest.
+    expect(balances).toEqual([
+      { userId: "a", balance: -10 },
+      { userId: "b", balance: -40 },
+      { userId: "c", balance: -40 },
+      { userId: "gone", balance: 90, former: true },
+    ])
+    expect(settleUp(balances)).toEqual([])
   })
 
   it("returns nothing for a trip with no members", () => {
