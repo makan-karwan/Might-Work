@@ -32,13 +32,16 @@ export function ExpenseForm({ tripId, members, onExpenseRecorded }: Props) {
   const [error, setError] = useState("")
   const [message, setMessage] = useState("")
 
-  // Use the same cents allocation as the balances, in the server's member order.
+  // Use the same cents allocation as the balances, in the server's member order. Nobody paid
+  // yet, so leave out the line that credits the payer.
   const parsedAmount = parseExpenseAmount(amount)
   const shares = parsedAmount.ok
     ? computeBalances(
         [{ amount: parsedAmount.data, payerId: null }],
         members.map((member) => member.id)
-      ).map((balance) => -balance.balance)
+      )
+        .filter((balance) => !balance.former)
+        .map((balance) => -balance.balance)
     : []
   const smallestShare = Math.min(...shares)
   const largestShare = Math.max(...shares)
