@@ -4,7 +4,7 @@ import { useRef, useState, useTransition, type FormEvent } from "react"
 import { useRouter } from "next/navigation"
 
 import { computeBalances } from "@/lib/balances"
-import { recordExpense } from "@/lib/expenses"
+import { recordExpense, type Expense } from "@/lib/expenses"
 import { Alert, AlertDescription } from "@workspace/ui/components/alert"
 import { Button } from "@workspace/ui/components/button"
 import { Input } from "@workspace/ui/components/input"
@@ -18,9 +18,10 @@ const MAX_AMOUNT_LENGTH = 20
 type Props = {
   tripId: string
   members: { id: string; name: string }[]
+  onExpenseRecorded?: (expense: Expense) => void
 }
 
-export function ExpenseForm({ tripId, members }: Props) {
+export function ExpenseForm({ tripId, members, onExpenseRecorded }: Props) {
   const router = useRouter()
   const submitting = useRef(false)
   const [isPending, startTransition] = useTransition()
@@ -73,7 +74,11 @@ export function ExpenseForm({ tripId, members }: Props) {
         setPaidBy("")
         setDate("")
         setMessage("Expense recorded.")
-        router.refresh()
+        if (onExpenseRecorded) {
+          onExpenseRecorded(result.data)
+        } else {
+          router.refresh()
+        }
       } catch {
         setError("Could not record the expense. Please try again.")
       } finally {
