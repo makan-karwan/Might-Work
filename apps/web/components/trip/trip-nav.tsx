@@ -3,13 +3,14 @@
 import Link from "next/link"
 import { useParams, usePathname } from "next/navigation"
 
-import { expensesPath, itineraryPath, tripPath } from "@/lib/paths"
+import { activityPath, expensesPath, itineraryPath, tripPath } from "@/lib/paths"
 
 // The pages of one trip, in the order they are shown.
 const TRIP_PAGES = [
   { label: "Overview", path: tripPath },
   { label: "Itinerary", path: itineraryPath },
   { label: "Expenses", path: expensesPath },
+  { label: "Activity", path: activityPath },
 ]
 
 // The tabs at the top of every page of a trip. The trip comes from the address, so the loading
@@ -20,7 +21,7 @@ export function TripNav() {
 
   return (
     <nav aria-label="Trip" className="border-b">
-      <ul className="flex gap-6">
+      <ul className="flex flex-wrap gap-x-3 sm:gap-x-6">
         {TRIP_PAGES.map(({ label, path }) => (
           <li key={label}>
             <Link
