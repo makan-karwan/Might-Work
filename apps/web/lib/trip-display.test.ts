@@ -27,8 +27,17 @@ describe("cityLocation", () => {
     expect(cityLocation({ region: "Murang'a County", country: "Kenya" })).toBe("Murang'a County, Kenya")
   })
 
-  it("shows only the country when the region is missing", () => {
-    expect(cityLocation({ region: null, country: "Kenya" })).toBe("Kenya")
+  it.each([null, "   ", " Istanbul ", "Türkiye"])(
+    "shows only the country when the region is missing or redundant (%s)",
+    (region) => {
+      expect(cityLocation({ city: "Istanbul", region, country: "Türkiye" })).toBe("Türkiye")
+    }
+  )
+
+  it("trims a distinct region before displaying it", () => {
+    expect(cityLocation({ city: "Karuri", region: " Kiambu County ", country: "Kenya" })).toBe(
+      "Kiambu County, Kenya"
+    )
   })
 })
 

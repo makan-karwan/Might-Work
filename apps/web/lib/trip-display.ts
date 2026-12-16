@@ -3,8 +3,12 @@
 import type { City } from "@/lib/destinations"
 import type { TripStatus } from "@/lib/trips"
 
-export function cityLocation(city: Pick<City, "region" | "country">): string {
-  return [city.region, city.country].filter(Boolean).join(", ")
+// Show the region and country, omitting regions that repeat the city or country.
+export function cityLocation(city: Pick<City, "region" | "country"> & { city?: string }): string {
+  const region = city.region?.trim()
+  if (!region || region === city.city || region === city.country) return city.country
+
+  return `${region}, ${city.country}`
 }
 
 // The trip states of the P4 state machine, as the trip pages name them.
