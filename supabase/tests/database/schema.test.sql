@@ -16,7 +16,8 @@ select bag_eq(
      where pronamespace = 'public'::regnamespace and proname <> 'rls_auto_enable' $$,
   array['accept_invitation', 'check_item_date', 'create_trip', 'delete_account', 'delete_trip',
         'handle_new_user', 'health_check', 'invite_to_trip', 'is_trip_member', 'is_trip_organizer',
-        'leave_trip', 'log_trip_change', 'my_invitations', 'set_updated_at', 'shares_trip_with'],
+        'leave_trip', 'log_trip_change', 'my_invitations', 'search_cities', 'set_updated_at',
+        'shares_trip_with'],
   'The public schema has exactly the expected functions'
 );
 
@@ -43,10 +44,10 @@ select is_empty(
 );
 select is_empty(
   $$ select p.proname from pg_proc p
-     where p.pronamespace = 'public'::regnamespace and p.proname <> 'health_check'
+     where p.pronamespace = 'public'::regnamespace and p.proname not in ('health_check', 'search_cities')
        and p.prorettype <> 'event_trigger'::regtype
        and has_function_privilege('anon', p.oid, 'execute') $$,
-  'Visitors who are not logged in can only call health_check'
+  'Visitors who are not logged in can only call health_check and search_cities'
 );
 select is_empty(
   $$ select p.proname from pg_proc p
