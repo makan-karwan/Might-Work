@@ -170,10 +170,14 @@ export async function leaveTrip(tripId: string): Promise<Result> {
 }
 
 // Trips to cities that have no photo yet, such as trips made before photos existed, look the photo
-// up after the page is sent. addCityPhoto skips cities it checked recently.
+// up after the page is sent. addCityPhoto skips cities it checked recently. One city at a time, so
+// a list of many trips does not send Wikimedia a burst of requests.
 function addMissingPhotos(rows: OverviewRow[]) {
   const destinations = new Set(rows.filter((row) => !row.image_url).map((row) => row.destination_id!))
-  for (const destinationId of destinations) after(() => addCityPhoto(destinationId))
+  if (destinations.size === 0) return
+  after(async () => {
+    for (const destinationId of destinations) await addCityPhoto(destinationId)
+  })
 }
 
 type OverviewRow = {

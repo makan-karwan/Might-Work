@@ -187,6 +187,62 @@ describe("addCityPhoto", () => {
 })
 
 describe("findCityPhoto", () => {
+  it("never uses a photo Wikidata marks as deprecated", async () => {
+    vi.stubGlobal(
+      "fetch",
+      wikimedia({
+        claims: [
+          { rank: "deprecated", mainsnak: { datavalue: { value: "Old.jpg" } } },
+          { rank: "normal", mainsnak: { datavalue: { value: FILE } } },
+        ],
+      })
+    )
+
+    await findCityPhoto(PARIS)
+
+    expect(String(vi.mocked(fetch).mock.calls[2]![0])).toContain(
+      `titles=${encodeURIComponent(`File:${FILE}`).replace(/%20/g, "+")}`
+    )
+  })
+
+  it("gives nothing when the only photo is deprecated", async () => {
+    vi.stubGlobal(
+      "fetch",
+      wikimedia({
+        claims: [
+          { rank: "deprecated", mainsnak: { datavalue: { value: "Old.jpg" } } },
+        ],
+      })
+    )
+
+    expect(await findCityPhoto(PARIS)).toBeNull()
+  })
+
+  it.each(["CC-BY-SA-3.0", "CC-BY-2.5", "CC BY 4.0"])(
+    "accepts the licence %s",
+    async (licence) => {
+      vi.stubGlobal(
+        "fetch",
+        wikimedia({
+          image: {
+            thumburl: THUMB,
+            descriptionurl: SOURCE,
+            extmetadata: {
+              Artist: { value: "Jim" },
+              LicenseShortName: { value: licence },
+            },
+          },
+        })
+      )
+
+      expect(await findCityPhoto(PARIS)).toEqual({
+        url: THUMB,
+        credit: `Jim, ${licence}`,
+        sourceUrl: SOURCE,
+      })
+    }
+  )
+
   it("prefers the photo Wikidata marks as preferred", async () => {
     vi.stubGlobal(
       "fetch",

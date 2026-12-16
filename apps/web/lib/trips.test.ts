@@ -130,6 +130,23 @@ describe("listMyTrips", () => {
     expect(query.calls).toContainEqual(["order", ["start_date", { ascending: true }]])
   })
 
+  it("looks up one city's photo at a time", async () => {
+    logIn()
+    let finishFirst = () => {}
+    vi.mocked(addCityPhoto).mockImplementationOnce(
+      () => new Promise<void>((resolve) => (finishFirst = resolve))
+    )
+    supabase.from.mockReturnValueOnce(
+      fakeQuery({ data: [overviewRow, { ...overviewRow, destination_id: 8 }] })
+    )
+
+    await listMyTrips()
+    expect(vi.mocked(addCityPhoto).mock.calls).toEqual([[5]])
+
+    finishFirst()
+    await vi.waitFor(() => expect(vi.mocked(addCityPhoto).mock.calls).toEqual([[5], [8]]))
+  })
+
   it("looks up the photo of each city without one, once per city", async () => {
     logIn()
     const withPhoto = {

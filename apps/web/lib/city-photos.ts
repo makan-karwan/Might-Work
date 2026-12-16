@@ -15,8 +15,9 @@ const TIMEOUT_MS = 8000
 const PHOTO_WIDTH = 1280
 // A city without a photo is looked up again after this long, in case Wikidata has one by then.
 const RETRY_AFTER_MS = 30 * 24 * 60 * 60 * 1000
-// Licences that allow showing the photo with a credit.
-const FREE_LICENCE = /^(CC0|CC BY(-SA)? \d|Public domain|PD)/i
+// Licences that allow showing the photo with a credit. Older uploads write them with hyphens
+// ("CC-BY-SA-3.0").
+const FREE_LICENCE = /^(CC0|CC[ -]BY(-SA)?[ -]\d|Public domain|PD)/i
 
 export type CityPhoto = { url: string; credit: string; sourceUrl: string }
 
@@ -75,7 +76,10 @@ export async function findCityPhoto(
     entity,
     property: "P18",
   })
-  const images = claims.claims?.P18 ?? []
+  // Wikidata marks an outdated photo as deprecated; never use one of those.
+  const images = (claims.claims?.P18 ?? []).filter(
+    (claim) => claim.rank !== "deprecated"
+  )
   const file = (images.find((claim) => claim.rank === "preferred") ?? images[0])
     ?.mainsnak?.datavalue?.value
   if (typeof file !== "string") return null
