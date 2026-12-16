@@ -1,11 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { addCityPhoto } from "@/lib/city-photos"
 import { createClient } from "@/lib/supabase/server"
 import { fakeQuery, fakeSupabase, type FakeSupabase } from "@/lib/testing/fake-supabase"
 
 import { createTrip, deleteTrip, getTrip, leaveTrip, listMyTrips } from "./trips"
 
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }))
+vi.mock("@/lib/city-photos", () => ({ addCityPhoto: vi.fn() }))
+// Runs the work scheduled for after the response straight away, so the tests can see it.
+vi.mock("next/server", () => ({ after: (task: () => unknown) => task() }))
 
 const TRIP = "10000000-0000-0000-0000-000000000001"
 let supabase: FakeSupabase
@@ -15,7 +19,10 @@ const overviewRow = {
   title: null,
   city: "Istanbul",
   country: "Türkiye",
+  destination_id: 5,
   image_url: null,
+  image_credit: null,
+  image_source_url: null,
   start_date: "2027-01-10",
   end_date: "2027-01-15",
   status: "planning",
@@ -30,6 +37,8 @@ const summary = {
   city: "Istanbul",
   country: "Türkiye",
   imageUrl: null,
+  imageCredit: null,
+  imageSourceUrl: null,
   startDate: "2027-01-10",
   endDate: "2027-01-15",
   status: "planning",
@@ -39,6 +48,7 @@ const summary = {
 }
 
 beforeEach(() => {
+  vi.mocked(addCityPhoto).mockClear()
   supabase = fakeSupabase()
   vi.mocked(createClient).mockResolvedValue(supabase as never)
 })
@@ -63,6 +73,7 @@ describe("createTrip", () => {
       p_end_date: "2027-01-15",
       p_title: "Family trip",
     })
+    expect(addCityPhoto).toHaveBeenCalledWith(5)
   })
 
   it("sends no title when it is left blank", async () => {
@@ -100,6 +111,7 @@ describe("createTrip", () => {
     supabase.rpc.mockResolvedValue({ data: null, error })
 
     expect(await createTrip(valid)).toEqual({ ok: false, error: message })
+    expect(addCityPhoto).not.toHaveBeenCalled()
   })
 })
 
@@ -116,6 +128,44 @@ describe("listMyTrips", () => {
     expect(await listMyTrips()).toEqual({ ok: true, data: [summary] })
     expect(supabase.from).toHaveBeenCalledWith("trip_overview")
     expect(query.calls).toContainEqual(["order", ["start_date", { ascending: true }]])
+  })
+
+  it("looks up one city's photo at a time", async () => {
+    logIn()
+    let finishFirst = () => {}
+    vi.mocked(addCityPhoto).mockImplementationOnce(
+      () => new Promise<void>((resolve) => (finishFirst = resolve))
+    )
+    supabase.from.mockReturnValueOnce(
+      fakeQuery({ data: [overviewRow, { ...overviewRow, destination_id: 8 }] })
+    )
+
+    await listMyTrips()
+    expect(vi.mocked(addCityPhoto).mock.calls).toEqual([[5]])
+
+    finishFirst()
+    await vi.waitFor(() => expect(vi.mocked(addCityPhoto).mock.calls).toEqual([[5], [8]]))
+  })
+
+  it("looks up the photo of each city without one, once per city", async () => {
+    logIn()
+    const withPhoto = {
+      ...overviewRow,
+      destination_id: 7,
+      image_url: "https://upload.wikimedia.org/erbil.jpg",
+      image_credit: "Jim Gordon, CC BY 2.0",
+      image_source_url: "https://commons.wikimedia.org/wiki/File:Erbil.jpg",
+    }
+    supabase.from.mockReturnValueOnce(fakeQuery({ data: [overviewRow, withPhoto, overviewRow] }))
+
+    const result = await listMyTrips()
+
+    expect(result.ok && result.data[1]).toMatchObject({
+      imageUrl: "https://upload.wikimedia.org/erbil.jpg",
+      imageCredit: "Jim Gordon, CC BY 2.0",
+      imageSourceUrl: "https://commons.wikimedia.org/wiki/File:Erbil.jpg",
+    })
+    expect(vi.mocked(addCityPhoto).mock.calls).toEqual([[5]])
   })
 
   it("passes on database errors", async () => {
@@ -165,6 +215,19 @@ describe("getTrip", () => {
       },
     })
     expect(members.calls).toContainEqual(["eq", ["trip_id", TRIP]])
+    expect(addCityPhoto).toHaveBeenCalledWith(5)
+  })
+
+  it("does not look up a photo the city already has", async () => {
+    logIn()
+    const withPhoto = { ...overviewRow, image_url: "https://upload.wikimedia.org/istanbul.jpg" }
+    supabase.from
+      .mockReturnValueOnce(fakeQuery({ data: withPhoto }))
+      .mockReturnValueOnce(fakeQuery({ data: memberRows }))
+
+    await getTrip(TRIP)
+
+    expect(addCityPhoto).not.toHaveBeenCalled()
   })
 
   it("says Trip not found when the user is not on the trip", async () => {

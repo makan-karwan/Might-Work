@@ -18,6 +18,8 @@ const SAMPLE_TRIP: TripDetails = {
   city: "Istanbul",
   country: "Türkiye",
   imageUrl: null,
+  imageCredit: null,
+  imageSourceUrl: null,
   startDate: "2027-01-10",
   endDate: "2027-01-12",
   status: "planning",

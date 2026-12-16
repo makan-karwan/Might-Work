@@ -2,7 +2,7 @@
 begin;
 \ir _setup.psql
 
-select plan(25);
+select plan(28);
 
 -- Give Bob some data on the test trip, so we can check what happens to it.
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000b', 'bob@example.com');
@@ -128,6 +128,30 @@ select results_eq(
 select is_empty(
   $$ select city from public.search_cities('q_x%') $$,
   'The search matches % and _ literally'
+);
+
+-- City photos (issue #56): the server saves them with the secret key (service_role).
+select pg_temp.act_as_admin();
+set local role service_role;
+select lives_ok(
+  $$ update public.destinations
+     set image_url = 'https://upload.wikimedia.org/wikipedia/commons/a/ab/Test.jpg',
+         image_credit = 'Jane Doe, CC BY-SA 4.0',
+         image_source_url = 'https://commons.wikimedia.org/wiki/File:Test.jpg',
+         image_checked_at = now()
+     where city = 'Test City' $$,
+  'The server can save a city''s photo'
+);
+select throws_ok(
+  $$ update public.destinations set city = 'Renamed' where city = 'Test City' $$,
+  '42501', null,
+  'The server cannot change anything else about a city'
+);
+select pg_temp.act_as(null);
+select results_eq(
+  $$ select image_credit from public.destinations where city = 'Test City' $$,
+  array['Jane Doe, CC BY-SA 4.0'],
+  'Visitors see the photo''s credit with the city'
 );
 
 -- Health check

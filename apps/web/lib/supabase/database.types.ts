@@ -102,6 +102,9 @@ export type Database = {
           country: string
           geonames_id: number | null
           id: number
+          image_checked_at: string | null
+          image_credit: string | null
+          image_source_url: string | null
           image_url: string | null
           population: number | null
           region: string | null
@@ -113,6 +116,9 @@ export type Database = {
           country: string
           geonames_id?: number | null
           id?: never
+          image_checked_at?: string | null
+          image_credit?: string | null
+          image_source_url?: string | null
           image_url?: string | null
           population?: number | null
           region?: string | null
@@ -123,6 +129,9 @@ export type Database = {
           country?: string
           geonames_id?: number | null
           id?: never
+          image_checked_at?: string | null
+          image_credit?: string | null
+          image_source_url?: string | null
           image_url?: string | null
           population?: number | null
           region?: string | null
@@ -450,6 +459,8 @@ export type Database = {
           destination_id: number | null
           end_date: string | null
           id: string | null
+          image_credit: string | null
+          image_source_url: string | null
           image_url: string | null
           item_count: number | null
           member_count: number | null
@@ -513,6 +524,9 @@ export type Database = {
           country: string
           geonames_id: number | null
           id: number
+          image_checked_at: string | null
+          image_credit: string | null
+          image_source_url: string | null
           image_url: string | null
           population: number | null
           region: string | null
