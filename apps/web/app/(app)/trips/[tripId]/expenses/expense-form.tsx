@@ -3,14 +3,17 @@
 import { useRef, useState, useTransition, type FormEvent } from "react"
 import { useRouter } from "next/navigation"
 
-import { computeBalances } from "@/lib/balances"
 import { recordExpense, type Expense } from "@/lib/expenses"
 import { Alert, AlertDescription } from "@workspace/ui/components/alert"
 import { Button } from "@workspace/ui/components/button"
 import { Input } from "@workspace/ui/components/input"
 import { Label } from "@workspace/ui/components/label"
 
-import { formatAmount, parseExpenseAmount } from "./expense-utils"
+import {
+  formatAmount,
+  parseExpenseAmount,
+  previewShares,
+} from "./expense-utils"
 
 const MAX_DESCRIPTION_LENGTH = 200
 const MAX_AMOUNT_LENGTH = 20
@@ -32,13 +35,13 @@ export function ExpenseForm({ tripId, members, onExpenseRecorded }: Props) {
   const [error, setError] = useState("")
   const [message, setMessage] = useState("")
 
-  // Use the same cents allocation as the balances, in the server's member order.
+  // Shares follow the server's member order, like the balances.
   const parsedAmount = parseExpenseAmount(amount)
   const shares = parsedAmount.ok
-    ? computeBalances(
-        [{ amount: parsedAmount.data, payerId: null }],
+    ? previewShares(
+        parsedAmount.data,
         members.map((member) => member.id)
-      ).map((balance) => -balance.balance)
+      )
     : []
   const smallestShare = Math.min(...shares)
   const largestShare = Math.max(...shares)

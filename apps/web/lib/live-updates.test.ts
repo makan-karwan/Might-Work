@@ -75,6 +75,7 @@ describe("upsertExpenseInList, sortMembersForDisplay and deriveLiveTripStatus", 
       description: "Lunch",
       amount: 20,
       paidBy: { id: "a", name: "Alice" },
+      payerId: "a",
       date: "2026-12-20",
       createdAt: "2026-12-20T12:00:00Z",
     }

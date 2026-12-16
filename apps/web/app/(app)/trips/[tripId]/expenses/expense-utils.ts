@@ -1,3 +1,4 @@
+import { computeBalances } from "@/lib/balances"
 import { failure, success, type Result } from "@/lib/result"
 
 const CENTS_PER_UNIT = 100
@@ -27,4 +28,18 @@ export function parseExpenseAmount(value: string): Result<number> {
 
 export function formatAmount(amount: number): string {
   return amount.toFixed(DECIMAL_PLACES)
+}
+
+// Each current member's share of a new expense, in the same cents allocation as the balances.
+// Nobody paid yet, so the line that credits the payer is left out.
+export function previewShares(
+  amount: number,
+  memberIds: string[]
+): number[] {
+  return (
+    computeBalances([{ amount, payerId: null }], memberIds)
+      .filter((balance) => !balance.former)
+      // "|| 0" turns the -0 of an empty share into 0.
+      .map((balance) => -balance.balance || 0)
+  )
 }
