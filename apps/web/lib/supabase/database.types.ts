@@ -240,9 +240,9 @@ export type Database = {
       }
       itinerary_items: {
         Row: {
-          created_at: string
           arrive_at: string | null
           check_out_date: string | null
+          created_at: string
           created_by: string | null
           depart_from: string | null
           end_time: string
@@ -260,9 +260,9 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
-          created_at?: string
           arrive_at?: string | null
           check_out_date?: string | null
+          created_at?: string
           created_by?: string | null
           depart_from?: string | null
           end_time: string
@@ -279,9 +279,9 @@ export type Database = {
           url?: string | null
         }
         Update: {
-          created_at?: string
           arrive_at?: string | null
           check_out_date?: string | null
+          created_at?: string
           created_by?: string | null
           depart_from?: string | null
           end_time?: string
@@ -517,6 +517,12 @@ export type Database = {
           population: number | null
           region: string | null
         }[]
+        SetofOptions: {
+          from: "*"
+          to: "destinations"
+          isOneToOne: false
+          isSetofReturn: true
+        }
       }
       shares_trip_with: { Args: { other_user_id: string }; Returns: boolean }
     }
