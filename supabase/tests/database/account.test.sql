@@ -2,7 +2,7 @@
 begin;
 \ir _setup.psql
 
-select plan(28);
+select plan(32);
 
 -- Give Bob some data on the test trip, so we can check what happens to it.
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000b', 'bob@example.com');
@@ -11,6 +11,13 @@ values ('30000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-0000000
         current_date + 32, '07:00', '11:00');
 insert into public.expenses (id, trip_id, amount, description)
 values ('40000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000001', 20, 'Snacks');
+
+-- Bob joined from an invitation, which is in the log with his email. Sam is invited too.
+select pg_temp.act_as_admin();
+insert into public.invitations (trip_id, email, invited_by, status) values
+  ('10000000-0000-0000-0000-000000000001', 'bob@example.com', '00000000-0000-0000-0000-00000000000a', 'accepted'),
+  ('10000000-0000-0000-0000-000000000001', 'sam@example.com', '00000000-0000-0000-0000-00000000000a', 'pending');
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000b', 'bob@example.com');
 
 -- Bob deletes his account.
 select lives_ok('select public.delete_account()', 'A logged-in user can delete their account');
@@ -42,6 +49,26 @@ select results_eq(
   $$ select item_title, user_id is null from public.change_log where action = 'item_added' $$,
   $$ values ('Hike'::text, true) $$,
   'Log entries stay without their name'
+);
+select is_empty(
+  $$ select * from public.invitations where email = 'bob@example.com' $$,
+  'Invitations to their email are erased (NFR-04)'
+);
+select is_empty(
+  $$ select * from public.change_log
+     where item_title ilike '%bob%' or summary ilike '%bob%' $$,
+  'No log entry keeps their name or email (NFR-04)'
+);
+select results_eq(
+  $$ select summary from public.change_log where action = 'member_invited' order by summary $$,
+  $$ values ('invited a former member'::text), ('invited carol@example.com'), ('invited sam@example.com') $$,
+  'Their invitation stays in the log without the email, and other invitations are untouched'
+);
+select results_eq(
+  $$ select summary, item_title from public.change_log
+     where action = 'member_joined' and item_id = '00000000-0000-0000-0000-00000000000b' $$,
+  $$ values ('joined the trip'::text, 'a former member'::text) $$,
+  'Their "joined the trip" entry stays without their name'
 );
 
 -- The organizer deletes their account: the trip survives for the remaining members.
