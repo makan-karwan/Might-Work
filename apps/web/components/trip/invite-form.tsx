@@ -23,7 +23,13 @@ type SentInvitation = { id: string; email: string; emailed: boolean }
 // Invite people by email (US-06). Only the trip's organizer sees this form (see MembersSection).
 // Supabase emails the link to people without an account; people with one see the invitation on
 // My trips. Either way the organizer can copy the link and send it themselves.
-export function InviteForm({ tripId }: { tripId: string }) {
+export function InviteForm({
+  tripId,
+  onInvited,
+}: {
+  tripId: string
+  onInvited?: () => void
+}) {
   const router = useRouter()
   const [email, setEmail] = useState("")
   const [error, setError] = useState<string | null>(null)
@@ -48,7 +54,11 @@ export function InviteForm({ tripId }: { tripId: string }) {
       }
       setSent({ id: result.data.id, email: address, emailed: result.data.emailed })
       setEmail("")
-      router.refresh()
+      if (onInvited) {
+        onInvited()
+      } else {
+        router.refresh()
+      }
     })
   }
 

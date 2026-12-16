@@ -1,32 +1,36 @@
-import Link from "next/link"
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import { cache } from "react"
 import { CircleAlertIcon } from "lucide-react"
 
-import { Alert, AlertDescription, AlertTitle } from "@workspace/ui/components/alert"
-import { Button } from "@workspace/ui/components/button"
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+} from "@workspace/ui/components/alert"
 
 import { BackLink } from "@/components/back-link"
-import { ItinerarySection } from "@/components/itinerary/itinerary-section"
-import { InviteMembersDialog } from "@/components/trip/invite-members-dialog"
-import { TripHeader } from "@/components/trip/trip-header"
 import { TripMembershipAction } from "@/components/trip/trip-membership-action"
 import { TripNav } from "@/components/trip/trip-nav"
+import { TripOverviewLive } from "@/components/trip/trip-overview-live"
 import { listTripInvitations } from "@/lib/invitations"
 import { listItems } from "@/lib/itinerary"
-import { itineraryPath, MY_TRIPS_PATH, tripPath } from "@/lib/paths"
+import { MY_TRIPS_PATH, tripPath } from "@/lib/paths"
 import { requireUser } from "@/lib/session"
 import { TRIP_NOT_FOUND } from "@/lib/trip-access"
+import { getTripChanges } from "@/lib/trip-changes"
 import { getTrip } from "@/lib/trips"
 
 type Props = { params: Promise<{ tripId: string }> }
 
-// The page title and the page itself both need the trip; load it once per request.
+// Read the cursor before the cached trip and lists so a concurrent change is never skipped.
+const loadCursor = cache(getTripChanges)
 const loadTrip = cache(getTrip)
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const trip = await loadTrip((await params).tripId)
+  const { tripId } = await params
+  await loadCursor(tripId)
+  const trip = await loadTrip(tripId)
   return { title: trip.ok ? `${trip.data.city} trip` : "Trip" }
 }
 
@@ -36,6 +40,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function TripPage({ params }: Props) {
   const { tripId } = await params
   const user = await requireUser(tripPath(tripId))
+  const changes = await loadCursor(tripId)
   const [trip, invitations, items] = await Promise.all([
     loadTrip(tripId),
     listTripInvitations(tripId),
@@ -54,40 +59,13 @@ export default async function TripPage({ params }: Props) {
       </div>
       <TripNav />
       {trip.ok ? (
-        <div className="flex flex-col gap-8">
-          <TripHeader trip={trip.data} />
-          <div className="flex flex-col gap-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-heading text-xl font-semibold tracking-wider uppercase">
-                Itinerary
-              </h2>
-              <Button asChild size="xs" variant="outline">
-                <Link href={itineraryPath(trip.data.id)}>
-                  Open full itinerary view
-                </Link>
-              </Button>
-            </div>
-            {items.ok ? (
-              <ItinerarySection
-                trip={trip.data}
-                initialItems={items.data}
-                toolbarActions={
-                  <InviteMembersDialog
-                    trip={trip.data}
-                    currentUserId={user.id}
-                    invitations={invitations}
-                  />
-                }
-              />
-            ) : (
-              <Alert variant="destructive">
-                <CircleAlertIcon />
-                <AlertTitle>Itinerary could not be loaded</AlertTitle>
-                <AlertDescription>{items.error}</AlertDescription>
-              </Alert>
-            )}
-          </div>
-        </div>
+        <TripOverviewLive
+          initialTrip={trip.data}
+          initialInvitations={invitations}
+          initialItemsResult={items}
+          currentUserId={user.id}
+          initialCursor={changes.ok ? changes.data.cursor : undefined}
+        />
       ) : (
         <Alert variant="destructive">
           <CircleAlertIcon />
