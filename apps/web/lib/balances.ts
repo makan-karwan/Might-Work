@@ -17,7 +17,8 @@ export const DELETED_ACCOUNT = "deleted-account"
 
 // One balance per member, in the order given, then one per former member who paid for the group.
 // Every expense is shared between the current members, and whoever paid it is credited even if
-// they have left the trip or deleted their account, so the balances always add up to zero.
+// they have left the trip or deleted their account, so the balances always add up to zero. The
+// former members' lines are for information only (see settleUp).
 export function computeBalances(
   expenses: { amount: number; payerId: string | null }[],
   memberIds: string[]
@@ -51,14 +52,16 @@ export function computeBalances(
   ]
 }
 
-// Who should pay whom to settle up, with as few payments as this simple greedy method finds:
-// the member who owes the most pays the member who is owed the most, and so on.
+// Who should pay whom, with as few payments as this simple greedy method finds: the member who owes
+// the most pays the member who is owed the most, and so on. Former members' lines are for
+// information only: paying them back happens outside the app, so no payment goes to them.
 export function settleUp(balances: Balance[]): Settlement[] {
-  const owes = balances
+  const current = balances.filter((b) => !b.former)
+  const owes = current
     .filter((b) => b.balance < 0)
     .map((b) => ({ id: b.userId, cents: -Math.round(b.balance * 100) }))
     .sort((a, b) => b.cents - a.cents)
-  const owed = balances
+  const owed = current
     .filter((b) => b.balance > 0)
     .map((b) => ({ id: b.userId, cents: Math.round(b.balance * 100) }))
     .sort((a, b) => b.cents - a.cents)

@@ -71,14 +71,24 @@ describe("computeBalances", () => {
     expect(sum(balances)).toBe(0)
   })
 
-  it("suggests that members pay back a former member", () => {
-    const balances = computeBalances([{ amount: 90, payerId: "gone" }], ["a", "b", "c"])
+  it("leaves former members out of the suggested payments", () => {
+    const balances = computeBalances(
+      [
+        { amount: 90, payerId: "gone" },
+        { amount: 30, payerId: "a" },
+      ],
+      ["a", "b", "c"]
+    )
 
-    expect(settleUp(balances)).toEqual([
-      { from: "a", to: "gone", amount: 30 },
-      { from: "b", to: "gone", amount: 30 },
-      { from: "c", to: "gone", amount: 30 },
+    // Shares are 40 each, so every member owes and none of them is owed: what "gone" is owed is
+    // settled outside the app, so there is nothing to suggest.
+    expect(balances).toEqual([
+      { userId: "a", balance: -10 },
+      { userId: "b", balance: -40 },
+      { userId: "c", balance: -40 },
+      { userId: "gone", balance: 90, former: true },
     ])
+    expect(settleUp(balances)).toEqual([])
   })
 
   it("returns nothing for a trip with no members", () => {

@@ -99,7 +99,9 @@ export default async function ExpensesPage({
                   <Alert>
                     <AlertDescription>
                       Some expenses were paid by people who are no longer on the
-                      trip. They are still owed their share back.
+                      trip. Their lines below show what they are owed, but
+                      paying them back happens outside the app, so the suggested
+                      payments leave them out.
                     </AlertDescription>
                   </Alert>
                 )}
@@ -121,9 +123,11 @@ export default async function ExpensesPage({
                   </ul>
                 ) : (
                   <p className="text-sm text-muted-foreground">
-                    {expenses.length === 0
-                      ? "No balances yet. Record the first expense to see who owes whom."
-                      : "Everyone is settled up."}
+                    {hasFormerPayer
+                      ? "Current members are settled up with each other."
+                      : expenses.length === 0
+                        ? "No balances yet. Record the first expense to see who owes whom."
+                        : "Everyone is settled up."}
                   </p>
                 )}
                 {balances.length > 0 && (
@@ -175,7 +179,12 @@ export default async function ExpensesPage({
                             {expense.description}
                           </p>
                           <p className="text-sm text-muted-foreground">
-                            Paid by {expense.paidBy?.name ?? "Deleted member"} ·{" "}
+                            Paid by{" "}
+                            {expense.paidBy?.name ??
+                              (expense.payerId
+                                ? "Former member"
+                                : "Deleted member")}{" "}
+                            ·{" "}
                             <time dateTime={expense.date}>{expense.date}</time>
                           </p>
                         </div>

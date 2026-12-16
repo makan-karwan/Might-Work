@@ -19,14 +19,18 @@ export type Expense = {
   tripId: string
   description: string
   amount: number
-  paidBy: { id: string; name: string } | null // null if the payer has deleted their account
+  // The payer's id, even when their profile is hidden (they left and share no trip with the
+  // viewer). Null only if they deleted their account.
+  payerId: string | null
+  // The payer's id and name; null if the viewer may no longer see their profile or it is deleted.
+  paidBy: { id: string; name: string } | null
   date: string
   createdAt: string
 }
 
 const EXPENSE_NOT_FOUND = "Expense not found"
 const EXPENSE_COLUMNS =
-  "id, trip_id, description, amount, expense_date, created_at, payer:profiles(id, name)"
+  "id, trip_id, description, amount, expense_date, created_at, paid_by, payer:profiles(id, name)"
 const MAX_DESCRIPTION_LENGTH = 200
 const MAX_AMOUNT = 99_999_999.99
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
@@ -117,6 +121,7 @@ type ExpenseRow = {
   amount: number
   expense_date: string
   created_at: string
+  paid_by: string | null
   payer: { id: string; name: string } | null
 }
 
@@ -127,6 +132,7 @@ function toExpense(row: ExpenseRow): Expense {
     description: row.description,
     // numeric columns can arrive as strings
     amount: Number(row.amount),
+    payerId: row.paid_by,
     paidBy: row.payer,
     date: row.expense_date,
     createdAt: row.created_at,

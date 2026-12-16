@@ -44,7 +44,7 @@ export async function loadExpensePageData(
     const balances = computeBalances(
       expenses.map((expense) => ({
         amount: expense.amount,
-        payerId: expense.paidBy?.id ?? null,
+        payerId: expense.payerId,
       })),
       memberIds
     )
@@ -63,7 +63,10 @@ export async function loadExpensePageData(
         name:
           id === DELETED_ACCOUNT
             ? "Deleted account"
-            : `${payerNames.get(id)} (left the trip)`,
+            : payerNames.has(id)
+              ? `${payerNames.get(id)} (left the trip)`
+              : // Someone who left and shares no other trip with the viewer.
+                "Former member",
       }))
 
     return success({
@@ -73,9 +76,7 @@ export async function loadExpensePageData(
       expenses,
       balances,
       settlements: settleUp(balances),
-      hasFormerPayer: expenses.some(
-        (expense) => !expense.paidBy || !memberIds.includes(expense.paidBy.id)
-      ),
+      hasFormerPayer: formerMembers.length > 0,
     })
   } catch {
     return failure(
