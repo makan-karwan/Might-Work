@@ -33,11 +33,12 @@ function highlightedAt(pathname: string): string[] {
 }
 
 describe("TripNav", () => {
-  it("links to the three pages of the trip", () => {
+  it("links to each page of the trip", () => {
     expect(tabsAt(TRIP).map(({ label, href }) => [label, href])).toEqual([
       ["Overview", TRIP],
       ["Itinerary", `${TRIP}/itinerary`],
       ["Expenses", `${TRIP}/expenses`],
+      ["Activity", `${TRIP}/activity`],
     ])
   })
 
@@ -45,6 +46,7 @@ describe("TripNav", () => {
     [TRIP, "Overview"],
     [`${TRIP}/itinerary`, "Itinerary"],
     [`${TRIP}/expenses`, "Expenses"],
+    [`${TRIP}/activity`, "Activity"],
   ])("highlights only the open page when %s is opened directly", (pathname, label) => {
     expect(highlightedAt(pathname)).toEqual([label])
   })
