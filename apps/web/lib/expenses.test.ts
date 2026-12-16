@@ -25,6 +25,7 @@ const row = {
   amount: "60.50",
   expense_date: "2027-01-11",
   created_at: "2026-12-11T10:00:00Z",
+  paid_by: ALICE,
   payer: { id: ALICE, name: "Alice" },
 }
 
@@ -33,6 +34,7 @@ const expense = {
   tripId: TRIP,
   description: "Dinner",
   amount: 60.5,
+  payerId: ALICE,
   paidBy: { id: ALICE, name: "Alice" },
   date: "2027-01-11",
   createdAt: "2026-12-11T10:00:00Z",
@@ -160,12 +162,19 @@ describe("removeExpense", () => {
 describe("listExpenses", () => {
   it("lists the trip's expenses, newest first", async () => {
     asMember()
-    const list = fakeQuery({ data: [row, { ...row, payer: null }] })
+    const list = fakeQuery({
+      data: [row, { ...row, payer: null }, { ...row, paid_by: null, payer: null }],
+    })
     supabase.from.mockReturnValueOnce(list)
 
     expect(await listExpenses(TRIP)).toEqual({
       ok: true,
-      data: [expense, { ...expense, paidBy: null }],
+      data: [
+        expense,
+        // A payer who left keeps their id even when their profile is hidden.
+        { ...expense, paidBy: null },
+        { ...expense, payerId: null, paidBy: null },
+      ],
     })
     expect(list.calls).toContainEqual(["eq", ["trip_id", TRIP]])
     expect(list.calls).toContainEqual(["order", ["expense_date", { ascending: false }]])

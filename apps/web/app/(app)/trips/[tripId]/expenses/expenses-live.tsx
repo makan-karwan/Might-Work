@@ -33,11 +33,11 @@ export function ExpensesLive({ tripId, initialData, initialCursor }: Props) {
   const [expenses, setExpenses] = useState(initialData.expenses)
 
   // Recompute balances and settlements during render so they never drift from expenses or members.
-  const { balances, settlements, hasFormerPayer } = summarizeExpenses(
-    expenses,
-    members
+  const { balances, settlements, formerMembers, hasFormerPayer } =
+    summarizeExpenses(expenses, members)
+  const memberNames = new Map(
+    [...members, ...formerMembers].map((member) => [member.id, member.name])
   )
-  const memberNames = new Map(members.map((member) => [member.id, member.name]))
 
   const { connectionState, recentLog, clearRecentLog } = useTripLiveUpdates({
     tripId,
@@ -107,8 +107,10 @@ export function ExpensesLive({ tripId, initialData, initialCursor }: Props) {
               {hasFormerPayer && (
                 <Alert>
                   <AlertDescription>
-                    An expense was paid by a former or deleted member. These
-                    balances and suggested payments may be incomplete.
+                    Some expenses were paid by people who are no longer on the
+                    trip. Their lines below show what they are owed, but paying
+                    them back happens outside the app, so the suggested payments
+                    leave them out.
                   </AlertDescription>
                 </Alert>
               )}
@@ -131,7 +133,7 @@ export function ExpensesLive({ tripId, initialData, initialCursor }: Props) {
               ) : (
                 <p className="text-sm text-muted-foreground">
                   {hasFormerPayer
-                    ? "No payments can be suggested for these balances."
+                    ? "Current members are settled up with each other."
                     : expenses.length === 0
                       ? "No balances yet. Record the first expense to see who owes whom."
                       : "Everyone is settled up."}
@@ -186,8 +188,12 @@ export function ExpensesLive({ tripId, initialData, initialCursor }: Props) {
                           {expense.description}
                         </p>
                         <p className="text-sm text-muted-foreground">
-                          Paid by {expense.paidBy?.name ?? "Deleted member"} ·{" "}
-                          <time dateTime={expense.date}>{expense.date}</time>
+                          Paid by{" "}
+                          {expense.paidBy?.name ??
+                            (expense.payerId
+                              ? "Former member"
+                              : "Deleted member")}{" "}
+                          · <time dateTime={expense.date}>{expense.date}</time>
                         </p>
                       </div>
                       <p className="shrink-0 tabular-nums">

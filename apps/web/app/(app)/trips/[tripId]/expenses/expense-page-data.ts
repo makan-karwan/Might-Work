@@ -1,5 +1,6 @@
 import {
   computeBalances,
+  DELETED_ACCOUNT,
   settleUp,
   type Balance,
   type Settlement,
@@ -12,38 +13,54 @@ import { getTrip } from "@/lib/trips"
 export type ExpenseSummary = {
   balances: Balance[]
   settlements: Settlement[]
+  // Names for the balances of people who paid for the group but are no longer on the trip.
+  formerMembers: { id: string; name: string }[]
   hasFormerPayer: boolean
 }
 
-export type ExpensePageData = {
+export type ExpensePageData = ExpenseSummary & {
   tripTitle: string
   members: { id: string; name: string }[]
   expenses: Expense[]
-  balances: Balance[]
-  settlements: Settlement[]
-  hasFormerPayer: boolean
 }
 
-// Computes balances, suggested payments and whether any payer is not a current member.
+// Computes balances, suggested payments and the lines of payers who are no longer members. The
+// page and its live updates both call this, so former lines survive every refresh.
 export function summarizeExpenses(
   expenses: readonly Expense[],
   members: readonly { id: string; name: string }[]
 ): ExpenseSummary {
-  const memberIds = members.map((member) => member.id)
   const balances = computeBalances(
     expenses.map((expense) => ({
       amount: expense.amount,
-      payerId: expense.paidBy?.id ?? null,
+      payerId: expense.payerId,
     })),
-    memberIds
+    members.map((member) => member.id)
   )
+
+  const payerNames = new Map(
+    expenses.flatMap((expense) =>
+      expense.paidBy ? [[expense.paidBy.id, expense.paidBy.name] as const] : []
+    )
+  )
+  const formerMembers = balances
+    .filter((entry) => entry.former)
+    .map(({ userId: id }) => ({
+      id,
+      name:
+        id === DELETED_ACCOUNT
+          ? "Deleted account"
+          : payerNames.has(id)
+            ? `${payerNames.get(id)} (left the trip)`
+            : // Someone who left and shares no other trip with the viewer.
+              "Former member",
+    }))
 
   return {
     balances,
     settlements: settleUp(balances),
-    hasFormerPayer: expenses.some(
-      (expense) => !expense.paidBy || !memberIds.includes(expense.paidBy.id)
-    ),
+    formerMembers,
+    hasFormerPayer: formerMembers.length > 0,
   }
 }
 

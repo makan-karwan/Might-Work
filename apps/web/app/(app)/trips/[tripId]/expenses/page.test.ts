@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { listExpenses, type Expense } from "@/lib/expenses"
 import { getTrip, type TripDetails } from "@/lib/trips"
 
-import { loadExpensePageData } from "./expense-page-data"
+import { loadExpensePageData, summarizeExpenses } from "./expense-page-data"
 
 vi.mock("@/lib/trips", () => ({ getTrip: vi.fn() }))
 vi.mock("@/lib/expenses", () => ({ listExpenses: vi.fn() }))
@@ -39,6 +39,7 @@ const DINNER: Expense = {
   tripId: TRIP_ID,
   description: "Dinner",
   amount: 90,
+  payerId: "a",
   paidBy: { id: "a", name: "A" },
   date: "2026-12-20",
   createdAt: "2026-12-20T19:00:00Z",
@@ -94,6 +95,7 @@ describe("trip expenses page data", () => {
       id: "taxi",
       description: "Taxi",
       amount: 30,
+      payerId: "b",
       paidBy: { id: "b", name: "B" },
       date: "2026-12-21",
     }
@@ -114,7 +116,14 @@ describe("trip expenses page data", () => {
   it("allocates indivisible cents consistently and keeps current-member balances zero-sum", async () => {
     vi.mocked(listExpenses).mockResolvedValue({
       ok: true,
-      data: [{ ...DINNER, amount: 10, paidBy: { id: "c", name: "C" } }],
+      data: [
+        {
+          ...DINNER,
+          amount: 10,
+          payerId: "c",
+          paidBy: { id: "c", name: "C" },
+        },
+      ],
     })
 
     const data = await loadPage()
@@ -157,6 +166,7 @@ describe("trip expenses page data", () => {
       data: ["a", "b", "c"].map((id) => ({
         ...DINNER,
         id,
+        payerId: id,
         paidBy: { id, name: id.toUpperCase() },
       })),
     })
@@ -166,25 +176,128 @@ describe("trip expenses page data", () => {
     expect(data.balances.every((entry) => entry.balance === 0)).toBe(true)
   })
 
-  it.each([null, { id: "former", name: "Former member" }])(
-    "flags the existing missing/former payer limitation without changing the math (%j)",
-    async (paidBy) => {
+  it.each([
+    ["deleted their account", null, null, "deleted-account", "Deleted account"],
+    [
+      "left the trip",
+      "fay",
+      { id: "fay", name: "Fay" },
+      "fay",
+      "Fay (left the trip)",
+    ],
+    // Profiles are only visible to people who share a trip, so the name can be hidden.
+    [
+      "left and shares no trip with the viewer",
+      "fay",
+      null,
+      "fay",
+      "Former member",
+    ],
+  ])(
+    "shows what a payer who %s is owed, for information only",
+    async (_case, payerId, paidBy, formerId, formerName) => {
       vi.mocked(listExpenses).mockResolvedValue({
         ok: true,
-        data: [{ ...DINNER, paidBy }],
+        data: [{ ...DINNER, payerId, paidBy }],
       })
 
       const data = await loadPage()
 
       expect(data.hasFormerPayer).toBe(true)
-      expect(data.settlements).toEqual([])
+      expect(data.formerMembers).toEqual([{ id: formerId, name: formerName }])
       expect(data.balances).toEqual([
         { userId: "a", balance: -30 },
         { userId: "b", balance: -30 },
         { userId: "c", balance: -30 },
+        { userId: formerId, balance: 90, former: true },
       ])
+      expect(data.settlements).toEqual([])
     }
   )
+
+  it("still suggests payments between current members when a former member paid too", async () => {
+    vi.mocked(listExpenses).mockResolvedValue({
+      ok: true,
+      data: [
+        { ...DINNER, amount: 60 },
+        { ...DINNER, id: "hotel", payerId: "fay", paidBy: null },
+      ],
+    })
+
+    const data = await loadPage()
+
+    // Shares are 50 each: A is owed 10, B and C owe 50, Fay is owed 90 outside the app.
+    expect(data.settlements).toEqual([{ from: "b", to: "a", amount: 10 }])
+    expect(data.formerMembers).toEqual([{ id: "fay", name: "Former member" }])
+  })
+
+  describe("after a live refresh", () => {
+    it("turns a payer who just left into an information-only line", async () => {
+      const data = await loadPage()
+      expect(data.hasFormerPayer).toBe(false)
+
+      // A paid for dinner, then left; the refresh brings only the members list.
+      const refreshed = summarizeExpenses(
+        data.expenses,
+        data.members.filter((member) => member.id !== "a")
+      )
+
+      expect(refreshed.hasFormerPayer).toBe(true)
+      expect(refreshed.formerMembers).toEqual([
+        { id: "a", name: "A (left the trip)" },
+      ])
+      expect(refreshed.balances).toEqual([
+        { userId: "b", balance: -45 },
+        { userId: "c", balance: -45 },
+        { userId: "a", balance: 90, former: true },
+      ])
+      expect(refreshed.settlements).toEqual([])
+    })
+
+    it("keeps former lines out of settlements when a new expense arrives", async () => {
+      vi.mocked(listExpenses).mockResolvedValue({
+        ok: true,
+        data: [{ ...DINNER, payerId: "fay", paidBy: null }],
+      })
+      const data = await loadPage()
+
+      const refreshed = summarizeExpenses(
+        [{ ...DINNER, id: "taxi", amount: 300 }, ...data.expenses],
+        data.members
+      )
+
+      expect(refreshed.formerMembers).toEqual(data.formerMembers)
+      expect(refreshed.balances.at(-1)).toEqual({
+        userId: "fay",
+        balance: 90,
+        former: true,
+      })
+      // A is owed 170 and B and C owe 130 each; Fay's 90 is settled outside the app.
+      expect(refreshed.settlements).toEqual([
+        { from: "b", to: "a", amount: 130 },
+        { from: "c", to: "a", amount: 40 },
+      ])
+    })
+
+    it("drops the former line once the payer rejoins", async () => {
+      vi.mocked(listExpenses).mockResolvedValue({
+        ok: true,
+        data: [
+          { ...DINNER, payerId: "fay", paidBy: { id: "fay", name: "Fay" } },
+        ],
+      })
+      const data = await loadPage()
+
+      const refreshed = summarizeExpenses(data.expenses, [
+        ...data.members,
+        { id: "fay", name: "Fay" },
+      ])
+
+      expect(refreshed.hasFormerPayer).toBe(false)
+      expect(refreshed.formerMembers).toEqual([])
+      expect(refreshed.balances.some((entry) => entry.former)).toBe(false)
+    })
+  })
 
   it.each(["You need to log in first.", "Trip not found"])(
     "does not load expenses or return trip data when access fails (%s)",
