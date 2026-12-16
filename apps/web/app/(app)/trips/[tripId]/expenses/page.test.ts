@@ -164,9 +164,12 @@ describe("trip expenses page data", () => {
     expect(data.balances.every((entry) => entry.balance === 0)).toBe(true)
   })
 
-  it.each([null, { id: "former", name: "Former member" }])(
-    "flags the existing missing/former payer limitation without changing the math (%j)",
-    async (paidBy) => {
+  it.each([
+    [null, "deleted-account", "Deleted account"],
+    [{ id: "former", name: "Fay" }, "former", "Fay (left the trip)"],
+  ])(
+    "keeps a balance for a payer who is no longer on the trip (%j)",
+    async (paidBy, formerId, formerName) => {
       vi.mocked(listExpenses).mockResolvedValue({
         ok: true,
         data: [{ ...DINNER, paidBy }],
@@ -175,12 +178,16 @@ describe("trip expenses page data", () => {
       const data = await loadPage()
 
       expect(data.hasFormerPayer).toBe(true)
-      expect(data.settlements).toEqual([])
+      expect(data.formerMembers).toEqual([{ id: formerId, name: formerName }])
       expect(data.balances).toEqual([
         { userId: "a", balance: -30 },
         { userId: "b", balance: -30 },
         { userId: "c", balance: -30 },
+        { userId: formerId, balance: 90, former: true },
       ])
+      expect(data.settlements).toEqual(
+        ["a", "b", "c"].map((from) => ({ from, to: formerId, amount: 30 }))
+      )
     }
   )
 

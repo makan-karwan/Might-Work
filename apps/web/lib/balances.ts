@@ -5,18 +5,26 @@ export type Balance = {
   userId: string
   // What they paid minus their share: positive means others owe them, negative means they owe.
   balance: number
+  // Set on someone who paid for the group but is no longer on the trip (issue #97).
+  former?: true
 }
 
 export type Settlement = { from: string; to: string; amount: number }
 
-// One balance per member, in the order given. Expenses paid by someone no longer on the trip
-// (payerId null or not a member) are still shared, but nobody is credited for paying them.
+// The balance line for expenses whose payer has deleted their account. Those payers cannot be told
+// apart, so they share one line.
+export const DELETED_ACCOUNT = "deleted-account"
+
+// One balance per member, in the order given, then one per former member who paid for the group.
+// Every expense is shared between the current members, and whoever paid it is credited even if
+// they have left the trip or deleted their account, so the balances always add up to zero.
 export function computeBalances(
   expenses: { amount: number; payerId: string | null }[],
   memberIds: string[]
 ): Balance[] {
-  const cents = new Map(memberIds.map((id) => [id, 0]))
   if (memberIds.length === 0) return []
+  const cents = new Map(memberIds.map((id) => [id, 0]))
+  const formerCents = new Map<string, number>()
 
   for (const expense of expenses) {
     const total = Math.round(expense.amount * 100)
@@ -27,12 +35,20 @@ export function computeBalances(
     memberIds.forEach((id, index) => {
       cents.set(id, cents.get(id)! - share - (index < remainder ? 1 : 0))
     })
-    if (expense.payerId !== null && cents.has(expense.payerId)) {
-      cents.set(expense.payerId, cents.get(expense.payerId)! + total)
-    }
+
+    const payerId = expense.payerId ?? DELETED_ACCOUNT
+    if (cents.has(payerId)) cents.set(payerId, cents.get(payerId)! + total)
+    else formerCents.set(payerId, (formerCents.get(payerId) ?? 0) + total)
   }
 
-  return memberIds.map((userId) => ({ userId, balance: cents.get(userId)! / 100 }))
+  return [
+    ...memberIds.map((userId) => ({ userId, balance: cents.get(userId)! / 100 })),
+    ...[...formerCents].map(([userId, owed]) => ({
+      userId,
+      balance: owed / 100,
+      former: true as const,
+    })),
+  ]
 }
 
 // Who should pay whom to settle up, with as few payments as this simple greedy method finds:

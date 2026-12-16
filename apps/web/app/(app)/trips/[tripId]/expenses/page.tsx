@@ -40,12 +40,15 @@ export default async function ExpensesPage({
   const {
     tripTitle,
     members,
+    formerMembers,
     expenses,
     balances,
     settlements,
     hasFormerPayer,
   } = result.data
-  const memberNames = new Map(members.map((member) => [member.id, member.name]))
+  const memberNames = new Map(
+    [...members, ...formerMembers].map((member) => [member.id, member.name])
+  )
 
   return (
     <div className="flex flex-col gap-6">
@@ -95,8 +98,8 @@ export default async function ExpensesPage({
                 {hasFormerPayer && (
                   <Alert>
                     <AlertDescription>
-                      An expense was paid by a former or deleted member. These
-                      balances and suggested payments may be incomplete.
+                      Some expenses were paid by people who are no longer on the
+                      trip. They are still owed their share back.
                     </AlertDescription>
                   </Alert>
                 )}
@@ -118,11 +121,9 @@ export default async function ExpensesPage({
                   </ul>
                 ) : (
                   <p className="text-sm text-muted-foreground">
-                    {hasFormerPayer
-                      ? "No payments can be suggested for these balances."
-                      : expenses.length === 0
-                        ? "No balances yet. Record the first expense to see who owes whom."
-                        : "Everyone is settled up."}
+                    {expenses.length === 0
+                      ? "No balances yet. Record the first expense to see who owes whom."
+                      : "Everyone is settled up."}
                   </p>
                 )}
                 {balances.length > 0 && (

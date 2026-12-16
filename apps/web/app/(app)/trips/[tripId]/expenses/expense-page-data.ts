@@ -1,5 +1,6 @@
 import {
   computeBalances,
+  DELETED_ACCOUNT,
   settleUp,
   type Balance,
   type Settlement,
@@ -11,6 +12,8 @@ import { getTrip } from "@/lib/trips"
 type ExpensePageData = {
   tripTitle: string
   members: { id: string; name: string }[]
+  // Names for the balances of people who paid for the group but are no longer on the trip.
+  formerMembers: { id: string; name: string }[]
   expenses: Expense[]
   balances: Balance[]
   settlements: Settlement[]
@@ -46,9 +49,27 @@ export async function loadExpensePageData(
       memberIds
     )
 
+    const payerNames = new Map(
+      expenses.flatMap((expense) =>
+        expense.paidBy
+          ? [[expense.paidBy.id, expense.paidBy.name] as const]
+          : []
+      )
+    )
+    const formerMembers = balances
+      .filter((entry) => entry.former)
+      .map(({ userId: id }) => ({
+        id,
+        name:
+          id === DELETED_ACCOUNT
+            ? "Deleted account"
+            : `${payerNames.get(id)} (left the trip)`,
+      }))
+
     return success({
       tripTitle: trip.title || `${trip.city}, ${trip.country}`,
       members,
+      formerMembers,
       expenses,
       balances,
       settlements: settleUp(balances),
