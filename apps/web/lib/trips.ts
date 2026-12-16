@@ -2,6 +2,9 @@
 
 // Create trips and list my trips (issue #61, US-05, US-08).
 
+import { after } from "next/server"
+
+import { addCityPhoto } from "@/lib/city-photos"
 import { cleanText, failure, NOT_LOGGED_IN, success, unexpectedError, type Result } from "@/lib/result"
 import { createClient } from "@/lib/supabase/server"
 import { getUserId, isId, TRIP_NOT_FOUND } from "@/lib/trip-access"
@@ -13,7 +16,11 @@ export type TripSummary = {
   title: string | null
   city: string
   country: string
+  // The city's photo (issue #56), and the credit to show with it: "Jane Doe, CC BY-SA 4.0",
+  // linking to imageSourceUrl. All three are null while the city has no photo.
   imageUrl: string | null
+  imageCredit: string | null
+  imageSourceUrl: string | null
   startDate: string
   endDate: string
   status: TripStatus
@@ -34,7 +41,7 @@ export type TripDetails = TripSummary & { members: TripMember[] }
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 const OVERVIEW_COLUMNS =
-  "id, title, city, country, image_url, start_date, end_date, status, organizer_id, member_count, item_count"
+  "id, title, destination_id, city, country, image_url, image_credit, image_source_url, start_date, end_date, status, organizer_id, member_count, item_count"
 const DELETE_ONLY_ORGANIZER = "Only the trip organizer can delete this trip."
 const LEAVE_NOT_FOR_ORGANIZER =
   "The trip organizer cannot leave the trip. Delete the trip instead."
@@ -80,6 +87,8 @@ export async function createTrip(input: {
         return unexpectedError(error)
     }
   }
+  // The first trip to a city finds its photo, after the response so creating the trip stays fast.
+  after(() => addCityPhoto(destinationId))
   return success({ id: data })
 }
 
@@ -94,6 +103,7 @@ export async function listMyTrips(): Promise<Result<TripSummary[]>> {
     .order("start_date", { ascending: true })
 
   if (error) return unexpectedError(error)
+  addMissingPhotos(data)
   return success(data.map(toSummary))
 }
 
@@ -116,6 +126,7 @@ export async function getTrip(tripId: string): Promise<Result<TripDetails>> {
   if (members.error) return unexpectedError(members.error)
   if (!trip.data) return failure(TRIP_NOT_FOUND)
 
+  addMissingPhotos([trip.data])
   return success({ ...toSummary(trip.data), members: members.data.map(toMember) })
 }
 
@@ -158,12 +169,22 @@ export async function leaveTrip(tripId: string): Promise<Result> {
   return success(null)
 }
 
+// Trips to cities that have no photo yet, such as trips made before photos existed, look the photo
+// up after the page is sent. addCityPhoto skips cities it checked recently.
+function addMissingPhotos(rows: OverviewRow[]) {
+  const destinations = new Set(rows.filter((row) => !row.image_url).map((row) => row.destination_id!))
+  for (const destinationId of destinations) after(() => addCityPhoto(destinationId))
+}
+
 type OverviewRow = {
   id: string | null
   title: string | null
+  destination_id: number | null
   city: string | null
   country: string | null
   image_url: string | null
+  image_credit: string | null
+  image_source_url: string | null
   start_date: string | null
   end_date: string | null
   status: string | null
@@ -180,6 +201,8 @@ function toSummary(row: OverviewRow): TripSummary {
     city: row.city!,
     country: row.country!,
     imageUrl: row.image_url,
+    imageCredit: row.image_credit,
+    imageSourceUrl: row.image_source_url,
     startDate: row.start_date!,
     endDate: row.end_date!,
     status: row.status as TripStatus,

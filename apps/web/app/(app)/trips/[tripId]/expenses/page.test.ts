@@ -17,6 +17,8 @@ const TRIP: TripDetails = {
   city: "Erbil",
   country: "Iraq",
   imageUrl: null,
+  imageCredit: null,
+  imageSourceUrl: null,
   startDate: "2026-12-20",
   endDate: "2026-12-21",
   status: "planning",
