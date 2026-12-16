@@ -13,10 +13,14 @@ export type City = {
   city: string
   country: string
   region: string | null
+  // The city's photo (issue #56) and the credit to show with it, linking to imageSourceUrl.
   imageUrl: string | null
+  imageCredit: string | null
+  imageSourceUrl: string | null
 }
 
-const CITY_COLUMNS = "id, city, country, region, image_url"
+const CITY_COLUMNS =
+  "id, city, country, region, image_url, image_credit, image_source_url"
 
 // The Create a trip form shows at most this many suggestions.
 const MAX_RESULTS = 6
@@ -59,6 +63,8 @@ type CityRow = {
   country: string
   region: string | null
   image_url: string | null
+  image_credit: string | null
+  image_source_url: string | null
 }
 
 function toCity(row: CityRow): City {
@@ -68,5 +74,7 @@ function toCity(row: CityRow): City {
     country: row.country,
     region: row.region,
     imageUrl: row.image_url,
+    imageCredit: row.image_credit,
+    imageSourceUrl: row.image_source_url,
   }
 }

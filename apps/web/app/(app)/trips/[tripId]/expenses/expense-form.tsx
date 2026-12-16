@@ -31,8 +31,7 @@ export function ExpenseForm({ tripId, members, onExpenseRecorded }: Props) {
   const [error, setError] = useState("")
   const [message, setMessage] = useState("")
 
-  // Use the same cents allocation as the balances, in the server's member order. Nobody paid
-  // yet, so formatExpenseSplitHint leaves out the line that credits the payer.
+  // Shares follow the server's member order, like the balances.
   const parsedAmount = parseExpenseAmount(amount)
   const splitHint = formatExpenseSplitHint(
     amount,

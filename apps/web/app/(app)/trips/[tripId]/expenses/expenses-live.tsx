@@ -228,8 +228,7 @@ export function ExpensesLive({ tripId, initialData, initialCursor }: Props) {
                             (expense.payerId
                               ? "Former member"
                               : "Deleted member")}{" "}
-                          ·{" "}
-                          <time dateTime={expense.date}>{expense.date}</time>
+                          · <time dateTime={expense.date}>{expense.date}</time>
                         </p>
                       </div>
                       <p className="shrink-0 tabular-nums">

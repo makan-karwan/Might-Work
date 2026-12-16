@@ -142,6 +142,8 @@ describe("upsertExpenseInList, sortMembersForDisplay and deriveLiveTripStatus", 
       city: "Paris",
       country: "France",
       imageUrl: null,
+      imageCredit: null,
+      imageSourceUrl: null,
       startDate: "2027-04-01",
       endDate: "2027-04-03",
       status: "draft" as const,
@@ -323,9 +325,7 @@ describe("startTripChangesPoller", () => {
       .fn<typeof fetch>()
       .mockResolvedValueOnce(jsonResponse({ cursor: 10 }))
       .mockResolvedValueOnce(jsonResponse({ error: "temp" }, 500))
-      .mockResolvedValueOnce(
-        jsonResponse({ cursor: 11, log: [makeEntry(11)] })
-      )
+      .mockResolvedValueOnce(jsonResponse({ cursor: 11, log: [makeEntry(11)] }))
       .mockResolvedValueOnce(jsonResponse({ error: "gone" }, 404))
 
     const onChanges = vi.fn()

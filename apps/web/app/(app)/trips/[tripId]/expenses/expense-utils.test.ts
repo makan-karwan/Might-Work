@@ -4,6 +4,7 @@ import {
   formatAmount,
   formatExpenseSplitHint,
   parseExpenseAmount,
+  previewShares,
 } from "./expense-utils"
 
 describe("expense amount input", () => {
@@ -57,5 +58,15 @@ describe("expense amount input", () => {
     expect(formatExpenseSplitHint("", ["a"])).toBe(
       "Split equally among 1 member, to the nearest cent."
     )
+  })
+})
+
+describe("expense preview", () => {
+  it("splits a new expense between current members only, with no payer line", () => {
+    expect(previewShares(10, ["a", "b", "c"])).toEqual([3.34, 3.33, 3.33])
+  })
+
+  it("never shows a negative share", () => {
+    expect(previewShares(0.01, ["a", "b"])).toEqual([0.01, 0])
   })
 })

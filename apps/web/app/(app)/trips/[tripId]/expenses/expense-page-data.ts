@@ -11,42 +11,36 @@ import { failure, success, type Result } from "@/lib/result"
 import { getTrip } from "@/lib/trips"
 
 export type ExpenseSummary = {
-  formerMembers: { id: string; name: string }[]
   balances: Balance[]
   settlements: Settlement[]
-  hasFormerPayer: boolean
-}
-
-export type ExpensePageData = {
-  tripTitle: string
-  members: { id: string; name: string }[]
   // Names for the balances of people who paid for the group but are no longer on the trip.
   formerMembers: { id: string; name: string }[]
-  expenses: Expense[]
-  balances: Balance[]
-  settlements: Settlement[]
   hasFormerPayer: boolean
 }
 
-// Computes balances, former-payer labels and suggested current-member payments.
+export type ExpensePageData = ExpenseSummary & {
+  tripTitle: string
+  members: { id: string; name: string }[]
+  expenses: Expense[]
+}
+
+// Computes balances, suggested payments and the lines of payers who are no longer members. The
+// page and its live updates both call this, so former lines survive every refresh.
 export function summarizeExpenses(
   expenses: readonly Expense[],
   members: readonly { id: string; name: string }[]
 ): ExpenseSummary {
-  const memberIds = members.map((member) => member.id)
   const balances = computeBalances(
     expenses.map((expense) => ({
       amount: expense.amount,
       payerId: expense.payerId,
     })),
-    memberIds
+    members.map((member) => member.id)
   )
 
   const payerNames = new Map(
     expenses.flatMap((expense) =>
-      expense.paidBy
-        ? [[expense.paidBy.id, expense.paidBy.name] as const]
-        : []
+      expense.paidBy ? [[expense.paidBy.id, expense.paidBy.name] as const] : []
     )
   )
   const formerMembers = balances
@@ -63,9 +57,9 @@ export function summarizeExpenses(
     }))
 
   return {
-    formerMembers,
     balances,
     settlements: settleUp(balances),
+    formerMembers,
     hasFormerPayer: formerMembers.length > 0,
   }
 }

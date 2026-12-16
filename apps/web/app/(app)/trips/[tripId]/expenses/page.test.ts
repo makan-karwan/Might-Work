@@ -5,7 +5,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { listExpenses, type Expense } from "@/lib/expenses"
 import { getTrip, type TripDetails } from "@/lib/trips"
 
-import { loadExpensePageData, type ExpensePageData } from "./expense-page-data"
+import {
+  loadExpensePageData,
+  summarizeExpenses,
+  type ExpensePageData,
+} from "./expense-page-data"
 import { ExpensesLive } from "./expenses-live"
 
 vi.mock("next/navigation", () => ({
@@ -26,6 +30,8 @@ const TRIP: TripDetails = {
   city: "Erbil",
   country: "Iraq",
   imageUrl: null,
+  imageCredit: null,
+  imageSourceUrl: null,
   startDate: "2026-12-20",
   endDate: "2026-12-21",
   status: "planning",
@@ -236,6 +242,74 @@ describe("trip expenses page data", () => {
     // Shares are 50 each: A is owed 10, B and C owe 50, Fay is owed 90 outside the app.
     expect(data.settlements).toEqual([{ from: "b", to: "a", amount: 10 }])
     expect(data.formerMembers).toEqual([{ id: "fay", name: "Former member" }])
+  })
+
+  describe("after a live refresh", () => {
+    it("turns a payer who just left into an information-only line", async () => {
+      const data = await loadPage()
+      expect(data.hasFormerPayer).toBe(false)
+
+      // A paid for dinner, then left; the refresh brings only the members list.
+      const refreshed = summarizeExpenses(
+        data.expenses,
+        data.members.filter((member) => member.id !== "a")
+      )
+
+      expect(refreshed.hasFormerPayer).toBe(true)
+      expect(refreshed.formerMembers).toEqual([
+        { id: "a", name: "A (left the trip)" },
+      ])
+      expect(refreshed.balances).toEqual([
+        { userId: "b", balance: -45 },
+        { userId: "c", balance: -45 },
+        { userId: "a", balance: 90, former: true },
+      ])
+      expect(refreshed.settlements).toEqual([])
+    })
+
+    it("keeps former lines out of settlements when a new expense arrives", async () => {
+      vi.mocked(listExpenses).mockResolvedValue({
+        ok: true,
+        data: [{ ...DINNER, payerId: "fay", paidBy: null }],
+      })
+      const data = await loadPage()
+
+      const refreshed = summarizeExpenses(
+        [{ ...DINNER, id: "taxi", amount: 300 }, ...data.expenses],
+        data.members
+      )
+
+      expect(refreshed.formerMembers).toEqual(data.formerMembers)
+      expect(refreshed.balances.at(-1)).toEqual({
+        userId: "fay",
+        balance: 90,
+        former: true,
+      })
+      // A is owed 170 and B and C owe 130 each; Fay's 90 is settled outside the app.
+      expect(refreshed.settlements).toEqual([
+        { from: "b", to: "a", amount: 130 },
+        { from: "c", to: "a", amount: 40 },
+      ])
+    })
+
+    it("drops the former line once the payer rejoins", async () => {
+      vi.mocked(listExpenses).mockResolvedValue({
+        ok: true,
+        data: [
+          { ...DINNER, payerId: "fay", paidBy: { id: "fay", name: "Fay" } },
+        ],
+      })
+      const data = await loadPage()
+
+      const refreshed = summarizeExpenses(data.expenses, [
+        ...data.members,
+        { id: "fay", name: "Fay" },
+      ])
+
+      expect(refreshed.hasFormerPayer).toBe(false)
+      expect(refreshed.formerMembers).toEqual([])
+      expect(refreshed.balances.some((entry) => entry.former)).toBe(false)
+    })
   })
 
   it.each(["You need to log in first.", "Trip not found"])(

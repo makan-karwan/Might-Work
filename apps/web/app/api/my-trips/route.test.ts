@@ -15,6 +15,8 @@ const SAMPLE_TRIP: TripSummary = {
   city: "Istanbul",
   country: "Türkiye",
   imageUrl: null,
+  imageCredit: null,
+  imageSourceUrl: null,
   startDate: "2027-04-10",
   endDate: "2027-04-14",
   status: "planning",

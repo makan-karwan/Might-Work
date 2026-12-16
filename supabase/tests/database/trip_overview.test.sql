@@ -3,7 +3,7 @@
 begin;
 \ir _setup.psql
 
-select plan(15);
+select plan(16);
 
 -- Draft -> Inviting on a new trip
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000e', 'eve@example.com');
@@ -101,6 +101,20 @@ select pg_temp.act_as('00000000-0000-0000-0000-00000000000a', 'alice@example.com
 select ok(
   not has_table_privilege('authenticated', 'public.trip_overview', 'insert, update, delete'),
   'The overview is read-only'
+);
+
+-- City photo (issue #56)
+select pg_temp.act_as_admin();
+update public.destinations
+set image_url = 'https://upload.wikimedia.org/wikipedia/commons/a/ab/Test.jpg',
+    image_credit = 'Jane Doe, CC BY-SA 4.0',
+    image_source_url = 'https://commons.wikimedia.org/wiki/File:Test.jpg'
+where city = 'Test City';
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000e', 'eve@example.com');
+select results_eq(
+  $$ select distinct image_credit || ' | ' || image_source_url from public.trip_overview $$,
+  array['Jane Doe, CC BY-SA 4.0 | https://commons.wikimedia.org/wiki/File:Test.jpg'],
+  'Trips return their city''s photo credit and its source'
 );
 
 select * from finish();
