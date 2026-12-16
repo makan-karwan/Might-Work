@@ -1,6 +1,6 @@
 "use client"
 
-// Live-updating trip expenses view with 5-second polling and incoming change log (T7, US-15).
+// Live-updating trip expenses view with 5-second polling and separated former-member balances (#99).
 
 import { useState } from "react"
 
@@ -33,11 +33,14 @@ export function ExpensesLive({ tripId, initialData, initialCursor }: Props) {
   const [expenses, setExpenses] = useState(initialData.expenses)
 
   // Recompute balances and settlements during render so they never drift from expenses or members.
-  const { balances, settlements, hasFormerPayer } = summarizeExpenses(
-    expenses,
-    members
-  )
+  const { formerMembers, balances, settlements, hasFormerPayer } =
+    summarizeExpenses(expenses, members)
   const memberNames = new Map(members.map((member) => [member.id, member.name]))
+  const formerMemberNames = new Map(
+    formerMembers.map((member) => [member.id, member.name])
+  )
+  const currentBalances = balances.filter((entry) => !entry.former)
+  const formerBalances = balances.filter((entry) => entry.former)
 
   const { connectionState, recentLog, clearRecentLog } = useTripLiveUpdates({
     tripId,
@@ -107,8 +110,10 @@ export function ExpensesLive({ tripId, initialData, initialCursor }: Props) {
               {hasFormerPayer && (
                 <Alert>
                   <AlertDescription>
-                    An expense was paid by a former or deleted member. These
-                    balances and suggested payments may be incomplete.
+                    Some expenses were paid by people who are no longer on the
+                    trip. Their lines under &ldquo;No longer on the trip&rdquo;
+                    show what they are owed, but paying them back happens
+                    outside the app, so the suggested payments leave them out.
                   </AlertDescription>
                 </Alert>
               )}
@@ -131,15 +136,15 @@ export function ExpensesLive({ tripId, initialData, initialCursor }: Props) {
               ) : (
                 <p className="text-sm text-muted-foreground">
                   {hasFormerPayer
-                    ? "No payments can be suggested for these balances."
+                    ? "Current members are settled up with each other."
                     : expenses.length === 0
                       ? "No balances yet. Record the first expense to see who owes whom."
                       : "Everyone is settled up."}
                 </p>
               )}
-              {balances.length > 0 && (
+              {currentBalances.length > 0 && (
                 <dl className="divide-y border-t">
-                  {balances.map(({ userId, balance }) => (
+                  {currentBalances.map(({ userId, balance }) => (
                     <div
                       key={userId}
                       className="flex flex-wrap justify-between gap-x-4 gap-y-1 py-3 text-sm"
@@ -158,6 +163,38 @@ export function ExpensesLive({ tripId, initialData, initialCursor }: Props) {
                     </div>
                   ))}
                 </dl>
+              )}
+              {formerBalances.length > 0 && (
+                <section
+                  aria-labelledby="former-members-heading"
+                  className="space-y-2 border-t border-dashed pt-4 text-muted-foreground"
+                >
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <h3
+                      id="former-members-heading"
+                      className="text-xs font-semibold tracking-wider uppercase"
+                    >
+                      No longer on the trip
+                    </h3>
+                    <span className="text-xs">Information only</span>
+                  </div>
+                  <dl className="divide-y divide-border/60">
+                    {formerBalances.map(({ userId, balance }) => (
+                      <div
+                        key={userId}
+                        className="flex flex-wrap justify-between gap-x-4 gap-y-1 py-2.5 text-sm"
+                      >
+                        <dt className="min-w-0 break-words">
+                          {formerMemberNames.get(userId)}
+                        </dt>
+                        <dd className="tabular-nums">
+                          Owed {formatAmount(Math.abs(balance))} · settled
+                          outside the app
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                </section>
               )}
             </CardContent>
           </Card>
@@ -186,7 +223,12 @@ export function ExpensesLive({ tripId, initialData, initialCursor }: Props) {
                           {expense.description}
                         </p>
                         <p className="text-sm text-muted-foreground">
-                          Paid by {expense.paidBy?.name ?? "Deleted member"} ·{" "}
+                          Paid by{" "}
+                          {expense.paidBy?.name ??
+                            (expense.payerId
+                              ? "Former member"
+                              : "Deleted member")}{" "}
+                          ·{" "}
                           <time dateTime={expense.date}>{expense.date}</time>
                         </p>
                       </div>

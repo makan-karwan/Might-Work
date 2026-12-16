@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest"
 
-import { formatAmount, parseExpenseAmount } from "./expense-utils"
+import {
+  formatAmount,
+  formatExpenseSplitHint,
+  parseExpenseAmount,
+} from "./expense-utils"
 
 describe("expense amount input", () => {
   it.each([
@@ -38,5 +42,20 @@ describe("expense amount input", () => {
     expect(formatAmount(30)).toBe("30.00")
     expect(formatAmount(0.01)).toBe("0.01")
     expect(formatAmount(3.33)).toBe("3.33")
+  })
+
+  it("formats the per-member split hint while ignoring the payer credit line", () => {
+    expect(formatExpenseSplitHint("90.00", ["a", "b", "c"])).toBe(
+      "30.00 per member."
+    )
+    expect(formatExpenseSplitHint("10.00", ["a", "b", "c"])).toBe(
+      "3.33–3.34 per member. Extra cents follow member order."
+    )
+    expect(formatExpenseSplitHint("", ["a", "b", "c"])).toBe(
+      "Split equally among 3 members, to the nearest cent."
+    )
+    expect(formatExpenseSplitHint("", ["a"])).toBe(
+      "Split equally among 1 member, to the nearest cent."
+    )
   })
 })

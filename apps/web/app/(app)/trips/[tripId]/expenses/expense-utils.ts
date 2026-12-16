@@ -1,4 +1,6 @@
+import { computeBalances } from "@/lib/balances"
 import { failure, success, type Result } from "@/lib/result"
+import { countLabel } from "@/lib/trip-display"
 
 const CENTS_PER_UNIT = 100
 const DECIMAL_PLACES = 2
@@ -27,4 +29,31 @@ export function parseExpenseAmount(value: string): Result<number> {
 
 export function formatAmount(amount: number): string {
   return amount.toFixed(DECIMAL_PLACES)
+}
+
+// Formats the live per-member share hint under Amount, leaving out the payer credit line.
+export function formatExpenseSplitHint(
+  amount: string,
+  memberIds: readonly string[]
+): string {
+  const parsedAmount = parseExpenseAmount(amount)
+  const shares = parsedAmount.ok
+    ? computeBalances(
+        [{ amount: parsedAmount.data, payerId: null }],
+        [...memberIds]
+      )
+        .filter((balance) => !balance.former)
+        .map((balance) => -balance.balance)
+    : []
+
+  if (shares.length === 0) {
+    return `Split equally among ${countLabel(memberIds.length, "member")}, to the nearest cent.`
+  }
+
+  const smallestShare = Math.min(...shares)
+  const largestShare = Math.max(...shares)
+  if (smallestShare === largestShare) {
+    return `${formatAmount(smallestShare)} per member.`
+  }
+  return `${formatAmount(smallestShare)}–${formatAmount(largestShare)} per member. Extra cents follow member order.`
 }

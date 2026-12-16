@@ -3,14 +3,13 @@
 import { useRef, useState, useTransition, type FormEvent } from "react"
 import { useRouter } from "next/navigation"
 
-import { computeBalances } from "@/lib/balances"
 import { recordExpense, type Expense } from "@/lib/expenses"
 import { Alert, AlertDescription } from "@workspace/ui/components/alert"
 import { Button } from "@workspace/ui/components/button"
 import { Input } from "@workspace/ui/components/input"
 import { Label } from "@workspace/ui/components/label"
 
-import { formatAmount, parseExpenseAmount } from "./expense-utils"
+import { formatExpenseSplitHint, parseExpenseAmount } from "./expense-utils"
 
 const MAX_DESCRIPTION_LENGTH = 200
 const MAX_AMOUNT_LENGTH = 20
@@ -33,18 +32,12 @@ export function ExpenseForm({ tripId, members, onExpenseRecorded }: Props) {
   const [message, setMessage] = useState("")
 
   // Use the same cents allocation as the balances, in the server's member order. Nobody paid
-  // yet, so leave out the line that credits the payer.
+  // yet, so formatExpenseSplitHint leaves out the line that credits the payer.
   const parsedAmount = parseExpenseAmount(amount)
-  const shares = parsedAmount.ok
-    ? computeBalances(
-        [{ amount: parsedAmount.data, payerId: null }],
-        members.map((member) => member.id)
-      )
-        .filter((balance) => !balance.former)
-        .map((balance) => -balance.balance)
-    : []
-  const smallestShare = Math.min(...shares)
-  const largestShare = Math.max(...shares)
+  const splitHint = formatExpenseSplitHint(
+    amount,
+    members.map((member) => member.id)
+  )
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -121,11 +114,7 @@ export function ExpenseForm({ tripId, members, onExpenseRecorded }: Props) {
             required
           />
           <p id="expense-split" className="text-sm text-muted-foreground">
-            {shares.length > 0
-              ? smallestShare === largestShare
-                ? `${formatAmount(smallestShare)} per member.`
-                : `${formatAmount(smallestShare)}–${formatAmount(largestShare)} per member. Extra cents follow member order.`
-              : `Split equally among ${members.length} members, to the nearest cent.`}
+            {splitHint}
           </p>
         </div>
 

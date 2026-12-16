@@ -1,12 +1,21 @@
+import { createElement } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { listExpenses, type Expense } from "@/lib/expenses"
 import { getTrip, type TripDetails } from "@/lib/trips"
 
-import { loadExpensePageData } from "./expense-page-data"
+import { loadExpensePageData, type ExpensePageData } from "./expense-page-data"
+import { ExpensesLive } from "./expenses-live"
 
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: vi.fn() }),
+}))
 vi.mock("@/lib/trips", () => ({ getTrip: vi.fn() }))
-vi.mock("@/lib/expenses", () => ({ listExpenses: vi.fn() }))
+vi.mock("@/lib/expenses", () => ({
+  listExpenses: vi.fn(),
+  recordExpense: vi.fn(),
+}))
 
 const TRIP_ID = "10000000-0000-0000-0000-000000000001"
 const JOINED_AT = "2026-12-01T12:00:00Z"
@@ -259,5 +268,79 @@ describe("trip expenses page data", () => {
       error: "Could not load expenses. Please reload the page to try again.",
     })
     expect(listExpenses).not.toHaveBeenCalled()
+  })
+})
+
+// Renders the expenses view to plain visible text for layout and copy assertions (#99).
+function renderExpensesText(data: ExpensePageData): string {
+  return renderToStaticMarkup(
+    createElement(ExpensesLive, { tripId: TRIP_ID, initialData: data })
+  )
+    .replace(/<\/?strong[^>]*>/g, "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+}
+
+describe("trip expenses view (#99)", () => {
+  it("keeps the standard layout when everyone who paid is still on the trip", async () => {
+    const text = renderExpensesText(await loadPage())
+
+    expect(text).toContain("B owes A 30.00.")
+    expect(text).toContain("C owes A 30.00.")
+    expect(text).toContain("A Is owed 60.00")
+    expect(text).toContain("B Owes 30.00")
+    expect(text).not.toContain("No longer on the trip")
+    expect(text).not.toContain("Information only")
+    expect(text).not.toContain("settled outside the app")
+  })
+
+  it("separates former and deleted payers under No longer on the trip as settled outside the app", async () => {
+    vi.mocked(listExpenses).mockResolvedValue({
+      ok: true,
+      data: [
+        {
+          ...DINNER,
+          id: "hotel",
+          description: "Hotel",
+          payerId: "fay",
+          paidBy: { id: "fay", name: "Fay" },
+        },
+        {
+          ...DINNER,
+          id: "cab",
+          description: "Cab",
+          amount: 30,
+          payerId: "hidden",
+          paidBy: null,
+        },
+        {
+          ...DINNER,
+          id: "tickets",
+          description: "Tickets",
+          amount: 30,
+          payerId: null,
+          paidBy: null,
+        },
+      ],
+    })
+
+    const text = renderExpensesText(await loadPage())
+
+    expect(text).toContain(
+      "Some expenses were paid by people who are no longer on the trip."
+    )
+    expect(text).toContain("Current members are settled up with each other.")
+    expect(text).toContain("No longer on the trip Information only")
+    expect(text).toContain(
+      "Fay (left the trip) Owed 90.00 · settled outside the app"
+    )
+    expect(text).toContain("Former member Owed 30.00 · settled outside the app")
+    expect(text).toContain(
+      "Deleted account Owed 30.00 · settled outside the app"
+    )
+    expect(text).not.toContain("Is owed 90.00")
+    expect(text).toContain("Paid by Fay")
+    expect(text).toContain("Paid by Former member")
+    expect(text).toContain("Paid by Deleted member")
   })
 })
