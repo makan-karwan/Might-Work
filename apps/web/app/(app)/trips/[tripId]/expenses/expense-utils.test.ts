@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest"
 
-import { formatAmount, parseExpenseAmount } from "./expense-utils"
+import {
+  formatAmount,
+  parseExpenseAmount,
+  previewShares,
+} from "./expense-utils"
 
 describe("expense amount input", () => {
   it.each([
@@ -38,5 +42,15 @@ describe("expense amount input", () => {
     expect(formatAmount(30)).toBe("30.00")
     expect(formatAmount(0.01)).toBe("0.01")
     expect(formatAmount(3.33)).toBe("3.33")
+  })
+})
+
+describe("expense preview", () => {
+  it("splits a new expense between current members only, with no payer line", () => {
+    expect(previewShares(10, ["a", "b", "c"])).toEqual([3.34, 3.33, 3.33])
+  })
+
+  it("never shows a negative share", () => {
+    expect(previewShares(0.01, ["a", "b"])).toEqual([0.01, 0])
   })
 })

@@ -3,7 +3,13 @@
 // Self-contained shared itinerary section (T4, issue #22 + US-13 overlap alerts).
 // Supports departures-board day chapters, a connected travel-artifact timeline, and compact day cards.
 
-import { useRef, useState, type ReactNode } from "react"
+import {
+  useRef,
+  useState,
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction,
+} from "react"
 import {
   AlertTriangleIcon,
   ChevronDownIcon,
@@ -45,6 +51,8 @@ import type { TripDetails } from "@/lib/trips"
 type Props = {
   trip: TripDetails
   initialItems: ItineraryItem[]
+  items?: ItineraryItem[]
+  onItemsChange?: Dispatch<SetStateAction<ItineraryItem[]>>
   toolbarActions?: ReactNode
 }
 
@@ -241,9 +249,14 @@ function CompactDayCard({
 export function ItinerarySection({
   trip,
   initialItems,
+  items: controlledItems,
+  onItemsChange,
   toolbarActions,
 }: Props) {
-  const [items, setItems] = useState<ItineraryItem[]>(initialItems)
+  const [internalItems, setInternalItems] =
+    useState<ItineraryItem[]>(initialItems)
+  const items = controlledItems ?? internalItems
+  const setItems = onItemsChange ?? setInternalItems
   const [kindFilter, setKindFilter] = useState<KindFilter>("all")
   const [collapsedDates, setCollapsedDates] = useState<string[]>([])
   const [activeForm, setActiveForm] = useState<ActiveForm | null>(null)
