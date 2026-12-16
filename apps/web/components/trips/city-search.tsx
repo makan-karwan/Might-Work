@@ -20,7 +20,7 @@ import { CityPhoto } from "@/components/trips/city-photo"
 import { PICKER_TRIGGER } from "@/components/trips/picker-trigger"
 import { searchCities, type City } from "@/lib/destinations"
 import { safeCall } from "@/lib/safe-call"
-import { countLabel } from "@/lib/trip-display"
+import { cityLocation, countLabel } from "@/lib/trip-display"
 import { NO_DESTINATION_FOUND } from "@/lib/trip-form"
 
 // Search once the person stops typing for this long, so "Istanbul" sends one search, not eight.
@@ -125,7 +125,7 @@ export function CitySearch({
             <span className="flex min-w-0 items-center gap-2">
               <MapPinIcon className="text-muted-foreground" aria-hidden />
               <span className="truncate">
-                {value.city}, {value.country}
+                {value.city}, {cityLocation(value)}
               </span>
             </span>
           ) : (
@@ -168,7 +168,7 @@ export function CitySearch({
                     <CityPhoto city={city} className="size-10 shrink-0" />
                     <span>{city.city}</span>
                     <span className="text-muted-foreground group-data-[selected=true]/command-item:text-foreground">
-                      {city.country}
+                      {cityLocation(city)}
                     </span>
                   </CommandItem>
                 ))}

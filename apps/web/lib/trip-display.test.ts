@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import {
   avatarColor,
+  cityLocation,
   countLabel,
   destinationColor,
   initials,
@@ -17,6 +18,26 @@ describe("TRIP_STATUS_LABELS", () => {
       "Ongoing",
       "Completed",
     ])
+  })
+})
+
+describe("cityLocation", () => {
+  it("distinguishes same-named cities in the same country", () => {
+    expect(cityLocation({ region: "Kiambu County", country: "Kenya" })).toBe("Kiambu County, Kenya")
+    expect(cityLocation({ region: "Murang'a County", country: "Kenya" })).toBe("Murang'a County, Kenya")
+  })
+
+  it.each([null, "   ", " Istanbul ", "Türkiye"])(
+    "shows only the country when the region is missing or redundant (%s)",
+    (region) => {
+      expect(cityLocation({ city: "Istanbul", region, country: "Türkiye" })).toBe("Türkiye")
+    }
+  )
+
+  it("trims a distinct region before displaying it", () => {
+    expect(cityLocation({ city: "Karuri", region: " Kiambu County ", country: "Kenya" })).toBe(
+      "Kiambu County, Kenya"
+    )
   })
 })
 

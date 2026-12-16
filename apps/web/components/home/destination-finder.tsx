@@ -10,6 +10,7 @@ import { CityPhoto } from "@/components/trips/city-photo"
 import { CitySearch } from "@/components/trips/city-search"
 import type { City } from "@/lib/destinations"
 import { newTripPath } from "@/lib/paths"
+import { cityLocation } from "@/lib/trip-display"
 
 // The city search on the home page (US-04). Choosing a city offers to plan a trip there; a visitor
 // is asked to log in or register first, and the city is still filled in afterwards.
@@ -33,7 +34,7 @@ export function DestinationFinder() {
           <div className="flex flex-wrap items-center justify-between gap-4 p-6">
             <div>
               <h2 className="text-2xl font-semibold">{city.city}</h2>
-              <p className="text-sm text-muted-foreground">{city.country}</p>
+              <p className="text-sm text-muted-foreground">{cityLocation(city)}</p>
             </div>
             <Button asChild>
               <Link href={newTripPath(city.id)}>
