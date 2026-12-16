@@ -78,8 +78,14 @@ type PrintTarget = {
 }
 
 // Opens the browser's print dialog, where "Save as PDF" makes the file. It waits for the web fonts
-// first, so the file never falls back to a different font.
+// first, so the file does not fall back to a different font, but opens the dialog even if a font
+// fails to load: a file in a fallback font is better than no file.
 export async function printWhenReady(target: PrintTarget): Promise<void> {
-  await target.document.fonts?.ready
-  target.print()
+  try {
+    await target.document.fonts?.ready
+  } catch {
+    // Print with whatever fonts did load.
+  } finally {
+    target.print()
+  }
 }

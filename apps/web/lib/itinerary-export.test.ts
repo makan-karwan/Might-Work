@@ -168,6 +168,16 @@ describe("printWhenReady", () => {
     expect(order).toEqual(["fonts", "print"])
   })
 
+  it("still opens the print dialog when a font fails to load", async () => {
+    const print = vi.fn()
+    const ready = Promise.reject(new Error("Font failed"))
+
+    await expect(
+      printWhenReady({ print, document: { fonts: { ready } } })
+    ).resolves.toBeUndefined()
+    expect(print).toHaveBeenCalledOnce()
+  })
+
   it("prints straight away in a browser without the font loading API", async () => {
     const print = vi.fn()
     await printWhenReady({ print, document: {} })

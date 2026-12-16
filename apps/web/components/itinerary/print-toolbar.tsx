@@ -10,7 +10,8 @@ import { printWhenReady } from "@/lib/itinerary-export"
 
 // The bar above the printable itinerary (US-19). It opens the print dialog as soon as the page is
 // ready, so exporting takes one click on the itinerary plus "Save" in the dialog, and lets the
-// person open the dialog again. It is left out of the printed file.
+// person open the dialog again. It is left out of the printed file, so it follows the app's light or
+// dark theme like any other screen; only the printable itinerary below it is always black on white.
 export function PrintToolbar({ backHref }: { backHref: string }) {
   const opened = useRef(false)
 
@@ -22,12 +23,12 @@ export function PrintToolbar({ backHref }: { backHref: string }) {
   }, [])
 
   return (
-    <div className="border-b border-neutral-200 bg-neutral-50 print:hidden">
+    <div className="border-b bg-background text-foreground print:hidden">
       <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-3 px-6 py-3">
         <Button
           variant="ghost"
           size="sm"
-          className="-ms-3 text-neutral-600"
+          className="-ms-3 text-muted-foreground"
           asChild
         >
           <Link href={backHref}>
@@ -35,7 +36,7 @@ export function PrintToolbar({ backHref }: { backHref: string }) {
             Back to itinerary
           </Link>
         </Button>
-        <p className="text-sm text-neutral-600">
+        <p className="text-sm text-muted-foreground">
           Choose <strong className="font-semibold">Save as PDF</strong> as the
           printer to keep a copy that opens offline.
         </p>
