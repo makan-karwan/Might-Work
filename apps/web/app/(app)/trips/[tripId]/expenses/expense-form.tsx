@@ -9,11 +9,7 @@ import { Button } from "@workspace/ui/components/button"
 import { Input } from "@workspace/ui/components/input"
 import { Label } from "@workspace/ui/components/label"
 
-import {
-  formatAmount,
-  parseExpenseAmount,
-  previewShares,
-} from "./expense-utils"
+import { formatExpenseSplitHint, parseExpenseAmount } from "./expense-utils"
 
 const MAX_DESCRIPTION_LENGTH = 200
 const MAX_AMOUNT_LENGTH = 20
@@ -37,14 +33,10 @@ export function ExpenseForm({ tripId, members, onExpenseRecorded }: Props) {
 
   // Shares follow the server's member order, like the balances.
   const parsedAmount = parseExpenseAmount(amount)
-  const shares = parsedAmount.ok
-    ? previewShares(
-        parsedAmount.data,
-        members.map((member) => member.id)
-      )
-    : []
-  const smallestShare = Math.min(...shares)
-  const largestShare = Math.max(...shares)
+  const splitHint = formatExpenseSplitHint(
+    amount,
+    members.map((member) => member.id)
+  )
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -121,11 +113,7 @@ export function ExpenseForm({ tripId, members, onExpenseRecorded }: Props) {
             required
           />
           <p id="expense-split" className="text-sm text-muted-foreground">
-            {shares.length > 0
-              ? smallestShare === largestShare
-                ? `${formatAmount(smallestShare)} per member.`
-                : `${formatAmount(smallestShare)}–${formatAmount(largestShare)} per member. Extra cents follow member order.`
-              : `Split equally among ${members.length} members, to the nearest cent.`}
+            {splitHint}
           </p>
         </div>
 

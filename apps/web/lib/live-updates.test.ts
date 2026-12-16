@@ -74,8 +74,8 @@ describe("upsertExpenseInList, sortMembersForDisplay and deriveLiveTripStatus", 
       tripId: TRIP_ID,
       description: "Lunch",
       amount: 20,
-      paidBy: { id: "a", name: "Alice" },
       payerId: "a",
+      paidBy: { id: "a", name: "Alice" },
       date: "2026-12-20",
       createdAt: "2026-12-20T12:00:00Z",
     }
@@ -325,9 +325,7 @@ describe("startTripChangesPoller", () => {
       .fn<typeof fetch>()
       .mockResolvedValueOnce(jsonResponse({ cursor: 10 }))
       .mockResolvedValueOnce(jsonResponse({ error: "temp" }, 500))
-      .mockResolvedValueOnce(
-        jsonResponse({ cursor: 11, log: [makeEntry(11)] })
-      )
+      .mockResolvedValueOnce(jsonResponse({ cursor: 11, log: [makeEntry(11)] }))
       .mockResolvedValueOnce(jsonResponse({ error: "gone" }, 404))
 
     const onChanges = vi.fn()

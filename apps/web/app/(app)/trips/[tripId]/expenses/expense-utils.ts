@@ -1,5 +1,6 @@
 import { computeBalances } from "@/lib/balances"
 import { failure, success, type Result } from "@/lib/result"
+import { countLabel } from "@/lib/trip-display"
 
 const CENTS_PER_UNIT = 100
 const DECIMAL_PLACES = 2
@@ -32,14 +33,33 @@ export function formatAmount(amount: number): string {
 
 // Each current member's share of a new expense, in the same cents allocation as the balances.
 // Nobody paid yet, so the line that credits the payer is left out.
-export function previewShares(
-  amount: number,
-  memberIds: string[]
-): number[] {
+export function previewShares(amount: number, memberIds: string[]): number[] {
   return (
     computeBalances([{ amount, payerId: null }], memberIds)
       .filter((balance) => !balance.former)
       // "|| 0" turns the -0 of an empty share into 0.
       .map((balance) => -balance.balance || 0)
   )
+}
+
+// Formats the live per-member share hint under Amount, leaving out the payer credit line.
+export function formatExpenseSplitHint(
+  amount: string,
+  memberIds: readonly string[]
+): string {
+  const parsedAmount = parseExpenseAmount(amount)
+  const shares = parsedAmount.ok
+    ? previewShares(parsedAmount.data, [...memberIds])
+    : []
+
+  if (shares.length === 0) {
+    return `Split equally among ${countLabel(memberIds.length, "member")}, to the nearest cent.`
+  }
+
+  const smallestShare = Math.min(...shares)
+  const largestShare = Math.max(...shares)
+  if (smallestShare === largestShare) {
+    return `${formatAmount(smallestShare)} per member.`
+  }
+  return `${formatAmount(smallestShare)}–${formatAmount(largestShare)} per member. Extra cents follow member order.`
 }
