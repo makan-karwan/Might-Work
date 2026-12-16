@@ -7,9 +7,10 @@ import { createAdminClient } from "@/lib/supabase/admin"
 
 const WIKIDATA_API = "https://www.wikidata.org/w/api.php"
 const COMMONS_API = "https://commons.wikimedia.org/w/api.php"
-// Wikimedia asks every client to say who it is.
+// Wikimedia asks every client to say who it is, with a way to reach its makers; without one,
+// requests are throttled after a few cities.
 const USER_AGENT =
-  "city-photo-lookup/1.0 (server-side, one request per new city)"
+  "city-photo-lookup/1.0 (https://github.com/makan-karwan/Might-Work)"
 const TIMEOUT_MS = 8000
 // Wide enough for the trip page header; Commons serves a copy of this width.
 const PHOTO_WIDTH = 1280

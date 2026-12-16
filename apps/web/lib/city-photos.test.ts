@@ -109,7 +109,9 @@ describe("addCityPhoto", () => {
     const [url, init] = vi.mocked(fetch).mock.calls[0]!
     expect(String(url)).toContain("srsearch=haswbstatement%3AP1566%3D2988507")
     expect(init?.headers).toEqual({
-      "User-Agent": expect.stringContaining("city-photo-lookup"),
+      "User-Agent": expect.stringContaining(
+        "(https://github.com/makan-karwan/Might-Work)"
+      ),
     })
   })
 
