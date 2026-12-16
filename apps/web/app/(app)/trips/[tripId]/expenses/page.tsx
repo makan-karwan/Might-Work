@@ -24,10 +24,9 @@ export default async function ExpensesPage({
 }) {
   const { tripId } = await params
   await requireUser(expensesPath(tripId))
-  const [result, changes] = await Promise.all([
-    loadExpensePageData(tripId),
-    getTripChanges(tripId),
-  ])
+  // Read the cursor before the page data so a concurrent change is never skipped.
+  const changes = await getTripChanges(tripId)
+  const result = await loadExpensePageData(tripId)
   if (!result.ok) {
     if (result.error === TRIP_NOT_FOUND) notFound()
     return <ExpensesError message={result.error} />

@@ -22,11 +22,13 @@ type Props = {
   params: Promise<{ tripId: string }>
 }
 
-// Shares a single server load between generateMetadata and the page render.
+// Read the cursor before the cached trip and items so a concurrent change is never skipped.
+const loadCursor = cache(getTripChanges)
 const loadItinerary = cache(loadItineraryPageData)
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { tripId } = await params
+  await loadCursor(tripId)
   const result = await loadItinerary(tripId)
   if (!result.ok) return { title: "Itinerary" }
 
@@ -39,10 +41,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function TripItineraryPage({ params }: Props) {
   const { tripId } = await params
   const user = await requireUser(itineraryPath(tripId))
-  const [result, invitations, changes] = await Promise.all([
+  const changes = await loadCursor(tripId)
+  const [result, invitations] = await Promise.all([
     loadItinerary(tripId),
     listTripInvitations(tripId),
-    getTripChanges(tripId),
   ])
 
   if (!result.ok) {

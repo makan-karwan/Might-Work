@@ -23,11 +23,14 @@ import { getTrip } from "@/lib/trips"
 
 type Props = { params: Promise<{ tripId: string }> }
 
-// The page title and the page itself both need the trip; load it once per request.
+// Read the cursor before the cached trip and lists so a concurrent change is never skipped.
+const loadCursor = cache(getTripChanges)
 const loadTrip = cache(getTrip)
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const trip = await loadTrip((await params).tripId)
+  const { tripId } = await params
+  await loadCursor(tripId)
+  const trip = await loadTrip(tripId)
   return { title: trip.ok ? `${trip.data.city} trip` : "Trip" }
 }
 
@@ -37,11 +40,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function TripPage({ params }: Props) {
   const { tripId } = await params
   const user = await requireUser(tripPath(tripId))
-  const [trip, invitations, items, changes] = await Promise.all([
+  const changes = await loadCursor(tripId)
+  const [trip, invitations, items] = await Promise.all([
     loadTrip(tripId),
     listTripInvitations(tripId),
     listItems(tripId),
-    getTripChanges(tripId),
   ])
 
   if (!trip.ok && trip.error === TRIP_NOT_FOUND) notFound()

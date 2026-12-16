@@ -1,5 +1,11 @@
 import { notFound } from "next/navigation"
 
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+} from "@workspace/ui/components/alert"
+
 import { BackLink } from "@/components/back-link"
 import { TripNav } from "@/components/trip/trip-nav"
 import { listChangeLog } from "@/lib/change-log"
@@ -27,7 +33,14 @@ export default async function ActivityPage({ params }: Props) {
       <BackLink href={MY_TRIPS_PATH}>My trips</BackLink>
       <TripNav />
       <h1 className="text-2xl font-semibold tracking-tight">Activity</h1>
-      <ActivityLive tripId={tripId} initialResult={result} />
+      {!result.ok ? (
+        <Alert variant="destructive">
+          <AlertTitle>Could not load activity</AlertTitle>
+          <AlertDescription>{result.error}</AlertDescription>
+        </Alert>
+      ) : (
+        <ActivityLive tripId={tripId} initialEntries={result.data} />
+      )}
     </div>
   )
 }
