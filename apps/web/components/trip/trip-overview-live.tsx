@@ -1,0 +1,142 @@
+"use client"
+
+// Live-updating trip overview body: syncs members, invitations, items and status every 5 seconds.
+
+import { useState } from "react"
+import Link from "next/link"
+import { CircleAlertIcon } from "lucide-react"
+
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+} from "@workspace/ui/components/alert"
+import { Button } from "@workspace/ui/components/button"
+
+import { ItinerarySection } from "@/components/itinerary/itinerary-section"
+import { InviteMembersDialog } from "@/components/trip/invite-members-dialog"
+import { LiveActivityBar } from "@/components/trip/live-activity-bar"
+import { TripHeader } from "@/components/trip/trip-header"
+import { useTripLiveUpdates } from "@/hooks/use-trip-live-updates"
+import { listTripInvitations, type TripInvitation } from "@/lib/invitations"
+import type { ItineraryItem } from "@/lib/itinerary"
+import {
+  applyLiveTripChanges,
+  deriveLiveTripStatus,
+} from "@/lib/live-updates"
+import { itineraryPath } from "@/lib/paths"
+import type { Result } from "@/lib/result"
+import { safeCall } from "@/lib/safe-call"
+import type { TripChanges } from "@/lib/trip-changes"
+import type { TripDetails } from "@/lib/trips"
+
+type Props = {
+  initialTrip: TripDetails
+  initialInvitations: Result<TripInvitation[]>
+  initialItemsResult: Result<ItineraryItem[]>
+  currentUserId: string
+  initialCursor?: number
+}
+
+// Renders the trip header, live activity bar and shared itinerary with 5-second auto-refresh.
+export function TripOverviewLive({
+  initialTrip,
+  initialInvitations,
+  initialItemsResult,
+  currentUserId,
+  initialCursor,
+}: Props) {
+  const [trip, setTrip] = useState<TripDetails>(initialTrip)
+  const [invitations, setInvitations] =
+    useState<Result<TripInvitation[]>>(initialInvitations)
+  const [items, setItems] = useState<ItineraryItem[]>(
+    initialItemsResult.ok ? initialItemsResult.data : []
+  )
+  const [itemsError, setItemsError] = useState<string | null>(
+    initialItemsResult.ok ? null : initialItemsResult.error
+  )
+
+  // Merges incremental 5-second poll payloads into local trip, invitation and item state.
+  function handleChanges(changes: TripChanges) {
+    if (changes.items) {
+      setItems(changes.items)
+      setItemsError(null)
+    }
+    if (changes.invitations) {
+      setInvitations({ ok: true, data: changes.invitations })
+    }
+    if (changes.members || changes.invitations || changes.items) {
+      const knownPending = invitations.ok ? invitations.data.length : undefined
+      setTrip((current) =>
+        applyLiveTripChanges(current, changes, knownPending)
+      )
+    }
+  }
+
+  const { connectionState, recentLog, clearRecentLog } = useTripLiveUpdates({
+    tripId: trip.id,
+    initialCursor,
+    onChanges: handleChanges,
+  })
+
+  // Reloads pending invitations and updates the trip status badge after sending an invite.
+  function handleInvited() {
+    void (async () => {
+      const result = await safeCall(() => listTripInvitations(trip.id))
+      if (!result.ok) return
+
+      setInvitations(result)
+      setTrip((current) => ({
+        ...current,
+        status: deriveLiveTripStatus(
+          current.status,
+          current.members.length,
+          result.data.length
+        ),
+      }))
+    })()
+  }
+
+  return (
+    <div className="flex flex-col gap-8">
+      <LiveActivityBar
+        connectionState={connectionState}
+        recentLog={recentLog}
+        onClearLog={clearRecentLog}
+      />
+      <TripHeader trip={trip} />
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-heading text-xl font-semibold tracking-wider uppercase">
+            Itinerary
+          </h2>
+          <Button asChild size="xs" variant="outline">
+            <Link href={itineraryPath(trip.id)}>Open full itinerary view</Link>
+          </Button>
+        </div>
+        {itemsError ? (
+          <Alert variant="destructive">
+            <CircleAlertIcon />
+            <AlertTitle>Itinerary could not be loaded</AlertTitle>
+            <AlertDescription>{itemsError}</AlertDescription>
+          </Alert>
+        ) : (
+          <ItinerarySection
+            trip={trip}
+            initialItems={items}
+            items={items}
+            onItemsChange={setItems}
+            toolbarActions={
+              <InviteMembersDialog
+                trip={trip}
+                currentUserId={currentUserId}
+                invitations={invitations}
+                onInvited={handleInvited}
+              />
+            }
+          />
+        )}
+      </div>
+    </div>
+  )
+}

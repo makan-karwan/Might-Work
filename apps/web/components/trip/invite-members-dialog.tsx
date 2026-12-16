@@ -35,12 +35,14 @@ type Props = {
   trip: TripDetails
   currentUserId: string
   invitations?: Result<TripInvitation[]>
+  onInvited?: () => void
 }
 
 export function InviteMembersDialog({
   trip,
   currentUserId,
   invitations,
+  onInvited,
 }: Props) {
   // Only the organizer (or any member if the organizer deleted their account) sees the invite control (US-06 AC3).
   const canInvite =
@@ -68,7 +70,7 @@ export function InviteMembersDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <InviteForm tripId={trip.id} />
+        <InviteForm tripId={trip.id} onInvited={onInvited} />
 
         {pending.length > 0 && (
           <>
