@@ -3,12 +3,12 @@ import Link from "next/link"
 import { Button } from "@workspace/ui/components/button"
 
 import { Logo } from "@/components/logo"
+import { ThemeToggle } from "@/components/theme-toggle"
 import { UserMenu } from "@/components/user-menu"
 import { MY_TRIPS_PATH, NEW_TRIP_PATH } from "@/lib/paths"
 import { getSessionUser } from "@/lib/session"
 
-// The bar at the top of every page for logged-in people: the logo, links and the account menu.
-// Someone who still has to finish signing up only sees the logo and the account menu.
+// The signed-in header offers account and theme controls, with trip links after setup.
 export async function AppHeader() {
   const user = await getSessionUser()
   const canBrowse = user !== null && !user.needsSetup
@@ -29,12 +29,15 @@ export async function AppHeader() {
             </nav>
           )}
         </div>
-        {user && (
-          <UserMenu
-            user={{ id: user.id, name: user.name, email: user.email }}
-            needsSetup={user.needsSetup}
-          />
-        )}
+        <div className="flex items-center gap-2">
+          <ThemeToggle />
+          {user && (
+            <UserMenu
+              user={{ id: user.id, name: user.name, email: user.email }}
+              needsSetup={user.needsSetup}
+            />
+          )}
+        </div>
       </div>
     </header>
   )

@@ -5,6 +5,7 @@ import { Button } from "@workspace/ui/components/button"
 
 import { DestinationFinder } from "@/components/home/destination-finder"
 import { Logo } from "@/components/logo"
+import { ThemeToggle } from "@/components/theme-toggle"
 import { LOGIN_PATH, MY_TRIPS_PATH } from "@/lib/paths"
 import { getSessionUser } from "@/lib/session"
 
@@ -18,9 +19,12 @@ export default async function HomePage() {
       <header className="border-b">
         <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-4 px-4">
           <Logo />
-          <Button variant="outline" size="sm" asChild>
-            <Link href={LOGIN_PATH}>Log in</Link>
-          </Button>
+          <div className="flex items-center gap-2">
+            <ThemeToggle />
+            <Button variant="outline" size="sm" asChild>
+              <Link href={LOGIN_PATH}>Log in</Link>
+            </Button>
+          </div>
         </div>
       </header>
       <main className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-8 px-4 py-12 md:py-20">
