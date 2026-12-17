@@ -3,7 +3,7 @@
 // Live-updating trip overview body: syncs members, invitations, expenses, items and status every 5
 // seconds.
 
-import { useRef, useState, type RefObject } from "react"
+import { useRef, useState } from "react"
 import Link from "next/link"
 import { CircleAlertIcon } from "lucide-react"
 
@@ -58,8 +58,7 @@ export function TripOverviewLive({
     initialItemsResult.ok ? null : initialItemsResult.error
   )
   const [expenses, setExpenses] = useState<Result<Expense[]>>(initialExpenses)
-  const isReloadingItems = useRef(false)
-  const isReloadingExpenses = useRef(false)
+  const reloadingLists = useRef(new Set<string>())
 
   // Merges incremental 5-second poll payloads into local trip, invitation, expense and item state.
   function handleChanges(changes: TripChanges) {
@@ -95,23 +94,23 @@ export function TripOverviewLive({
     onChanges: handleChanges,
   })
 
-  // Loads a list again after it could not be loaded, one load at a time. Polls only bring lists that
-  // changed, so every poll without this one tries once more, until it works.
+  // Loads a list again after it could not be loaded, one load of each list at a time. Polls only
+  // bring lists that changed, so every poll without this one tries once more, until it works.
   async function reload<T>(
-    isReloading: RefObject<boolean>,
+    list: "items" | "expenses",
     load: () => Promise<Result<T>>,
     show: (data: T) => void
   ) {
-    if (isReloading.current) return
-    isReloading.current = true
-    const result = await loadLatest(load)
-    isReloading.current = false
+    if (reloadingLists.current.has(list)) return
+    reloadingLists.current.add(list)
+    const result = await loadLatest(load, list)
+    reloadingLists.current.delete(list)
     if (result.ok) show(result.data)
   }
 
   function reloadItems() {
     return reload(
-      isReloadingItems,
+      "items",
       () => listItems(trip.id),
       (data) => {
         setItems(data)
@@ -122,7 +121,7 @@ export function TripOverviewLive({
 
   function reloadExpenses() {
     return reload(
-      isReloadingExpenses,
+      "expenses",
       () => listExpenses(trip.id),
       (data) => setExpenses({ ok: true, data })
     )
@@ -131,7 +130,10 @@ export function TripOverviewLive({
   // Reloads pending invitations and updates the trip status badge after sending an invite.
   function handleInvited() {
     void (async () => {
-      const result = await loadLatest(() => listTripInvitations(trip.id))
+      const result = await loadLatest(
+        () => listTripInvitations(trip.id),
+        "invitations"
+      )
       if (!result.ok) return
 
       setInvitations(result)

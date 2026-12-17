@@ -77,7 +77,10 @@ export function TripItineraryLive({
   // Reloads pending invitations and updates the trip status badge after sending an invite.
   function handleInvited() {
     void (async () => {
-      const result = await loadLatest(() => listTripInvitations(trip.id))
+      const result = await loadLatest(
+        () => listTripInvitations(trip.id),
+        "invitations"
+      )
       if (!result.ok) return
 
       setInvitations(result)

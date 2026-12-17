@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { listExpenses, type Expense } from "@/lib/expenses"
 import { deleteItem, listItems, type ItineraryItem } from "@/lib/itinerary"
-import { LIVE_REFRESH_INTERVAL_MS } from "@/lib/live-updates"
+import { LIVE_REFRESH_INTERVAL_MS, MAX_LIST_LOADS } from "@/lib/live-updates"
 import { failure, success, type Result } from "@/lib/result"
 import {
   openCall,
@@ -208,6 +208,86 @@ describe("TripOverviewLive (#119)", () => {
     expect(page.text()).not.toContain("Louvre")
   })
 
+  it("shows the loaded items when a poll brought only other changes in the meantime", async () => {
+    const loading = openCall<Result<ItineraryItem[]>>()
+    vi.mocked(listItems)
+      .mockReturnValueOnce(loading.promise)
+      .mockReturnValue(openCall<Result<ItineraryItem[]>>().promise)
+    await openOverview(failure("Something went wrong."))
+    await page.startPoll()
+    await page.answerPoll(NO_CHANGES)
+
+    await page.startPoll()
+    // Without `items`, as after an expense was recorded: the page still has no items.
+    await page.answerPoll({ ...itemsChanged([]), items: undefined })
+    expect(page.text()).toContain(LOAD_ERROR)
+
+    loading.answer(success([LOUVRE]))
+    await waitFor(0)
+    expect(page.text()).not.toContain(LOAD_ERROR)
+    expect(page.text()).toContain("Louvre")
+    expect(listItems).toHaveBeenCalledOnce()
+  })
+
+  it("stops loading the items when polls keep bringing newer ones", async () => {
+    let loading = openCall<Result<ItineraryItem[]>>()
+    vi.mocked(listItems).mockImplementation(() => {
+      loading = openCall<Result<ItineraryItem[]>>()
+      return loading.promise
+    })
+    await openOverview(failure("Something went wrong."))
+    await page.startPoll()
+    await page.answerPoll(NO_CHANGES)
+
+    for (let poll = 0; poll < MAX_LIST_LOADS * 2; poll += 1) {
+      await page.startPoll()
+      await page.answerPoll(itemsChanged([ORSAY]))
+      loading.answer(success([LOUVRE]))
+      await waitFor(0)
+      expect(page.text()).toContain("Orsay")
+      expect(page.text()).not.toContain("Louvre")
+    }
+    expect(listItems).toHaveBeenCalledTimes(MAX_LIST_LOADS)
+  })
+
+  it("keeps an item deleted when the items are just being loaded again", async () => {
+    const first = openCall<Result<ItineraryItem[]>>()
+    const second = openCall<Result<ItineraryItem[]>>()
+    vi.mocked(listItems)
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise)
+      .mockResolvedValue(success([]))
+    vi.mocked(deleteItem).mockResolvedValue(success(null))
+    await openOverview(failure("Something went wrong."))
+    await page.startPoll()
+    await page.answerPoll(NO_CHANGES)
+    await page.startPoll()
+    await page.answerPoll(itemsChanged([LOUVRE]))
+    first.answer(success([LOUVRE]))
+    await waitFor(0)
+    await press("Delete")
+    await press("Delete item")
+
+    second.answer(success([LOUVRE]))
+    await waitFor(0)
+    expect(document.querySelector("article h3")).toBeNull()
+  })
+
+  it("does not load the items again after the page is closed", async () => {
+    const loading = openCall<Result<ItineraryItem[]>>()
+    vi.mocked(listItems).mockReturnValue(loading.promise)
+    await openOverview(failure("Something went wrong."))
+    await page.startPoll()
+    await page.answerPoll(NO_CHANGES)
+    await page.startPoll()
+    await page.answerPoll(itemsChanged([ORSAY]))
+
+    await page.unmount()
+    loading.answer(success([LOUVRE]))
+    await waitFor(0)
+    expect(listItems).toHaveBeenCalledOnce()
+  })
+
   it("keeps an item deleted when an older poll still has it", async () => {
     vi.mocked(deleteItem).mockResolvedValue(success(null))
     await openOverview(success([LOUVRE]))
@@ -394,6 +474,21 @@ describe("TripOverviewLive expenses", () => {
     expect(page.text()).toContain(LOAD_ERROR)
     expect(listExpenses).toHaveBeenCalledOnce()
     expect(listItems).toHaveBeenCalledOnce()
+  })
+
+  it("does not load expenses again because items changed in the meantime", async () => {
+    const loading = openCall<Result<Expense[]>>()
+    vi.mocked(listExpenses).mockReturnValue(loading.promise)
+    await openOverview(success([LOUVRE]), failure("Something went wrong."))
+    await page.startPoll()
+    await page.answerPoll(NO_CHANGES)
+    await page.startPoll()
+    await page.answerPoll(itemsChanged([ORSAY]))
+
+    loading.answer(success([expense("Taxi", 20, 8)]))
+    await waitFor(0)
+    expect(expensesSection().textContent).toContain("Taxi")
+    expect(listExpenses).toHaveBeenCalledOnce()
   })
 
   it("keeps the itinerary usable and loads expenses again after an error", async () => {

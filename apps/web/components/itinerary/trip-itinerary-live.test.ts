@@ -15,7 +15,8 @@ import {
   updateItem,
   type ItineraryItem,
 } from "@/lib/itinerary"
-import { success, type Result } from "@/lib/result"
+import { MAX_LIST_LOADS } from "@/lib/live-updates"
+import { failure, success, type Result } from "@/lib/result"
 import {
   fill,
   openCall,
@@ -124,19 +125,24 @@ function shownTitles(): (string | null)[] {
   )
 }
 
-beforeEach(async () => {
-  vi.useFakeTimers()
-  vi.clearAllMocks()
-  vi.mocked(listItems).mockResolvedValue(success([LOUVRE]))
+// Opens the itinerary as the server rendered it, with the invitations or the error it got.
+async function openItinerary(initialInvitations: Result<TripInvitation[]>) {
   page = await renderLivePage(
     createElement(TripItineraryLive, {
       initialTrip: TRIP,
       initialItems: [LOUVRE],
-      initialInvitations: success([]),
+      initialInvitations,
       currentUserId: "a",
       initialCursor: CURSOR,
     })
   )
+}
+
+beforeEach(async () => {
+  vi.useFakeTimers()
+  vi.clearAllMocks()
+  vi.mocked(listItems).mockResolvedValue(success([LOUVRE]))
+  await openItinerary(success([]))
 })
 
 afterEach(async () => {
@@ -240,6 +246,42 @@ describe("TripItineraryLive (#119)", () => {
     await page.startPoll()
     expect(listTripInvitations).toHaveBeenCalledTimes(2)
     expect(page.text()).not.toContain("Waiting to join")
+  })
+
+  it("shows a sent invitation when a poll brought only other changes in the meantime", async () => {
+    await page.unmount()
+    await openItinerary(failure("Something went wrong."))
+    const loading = openCall<Result<TripInvitation[]>>()
+    vi.mocked(listTripInvitations).mockReturnValueOnce(loading.promise)
+    await sendInvitation()
+    await page.answerPoll(changesAt(8, { items: [LOUVRE, DINNER] }))
+
+    loading.answer(success([BOB]))
+    await page.startPoll()
+    expect(page.text()).toContain("Waiting to join (1)")
+    expect(listTripInvitations).toHaveBeenCalledOnce()
+  })
+
+  it("stops loading the invitations when polls keep bringing newer ones, until the next invite", async () => {
+    const loads = Array.from({ length: MAX_LIST_LOADS }, () =>
+      openCall<Result<TripInvitation[]>>()
+    )
+    for (const { promise } of loads) {
+      vi.mocked(listTripInvitations).mockReturnValueOnce(promise)
+    }
+    await sendInvitation()
+    for (const [index, { answer }] of loads.entries()) {
+      await page.answerPoll(changesAt(8 + index, { invitations: [] }))
+      answer(success([BOB]))
+      await page.startPoll()
+    }
+    expect(listTripInvitations).toHaveBeenCalledTimes(MAX_LIST_LOADS)
+    expect(page.text()).not.toContain("Waiting to join")
+
+    await fill("invite-email", BOB.email)
+    await submitForm()
+    expect(listTripInvitations).toHaveBeenCalledTimes(MAX_LIST_LOADS + 1)
+    expect(page.text()).toContain("Waiting to join (1)")
   })
 })
 
