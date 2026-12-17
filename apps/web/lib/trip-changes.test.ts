@@ -98,10 +98,11 @@ describe("getTripChanges", () => {
     expect(listItems).not.toHaveBeenCalled()
   })
 
+  // toMatchObject: the response may carry other polling fields besides the refreshed lists.
   it("returns members and expenses when someone leaves", async () => {
     logEntries([{ id: 51, action: "member_left" }])
 
-    expect(await getTripChanges(TRIP, 50)).toEqual({
+    expect(await getTripChanges(TRIP, 50)).toMatchObject({
       ok: true,
       data: { cursor: 51, members: ["member"], expenses: ["expense"], log: [{ id: 12 }] },
     })
@@ -112,7 +113,7 @@ describe("getTripChanges", () => {
   it("returns invitations when one is withdrawn", async () => {
     logEntries([{ id: 52, action: "invitation_withdrawn" }])
 
-    expect(await getTripChanges(TRIP, 51)).toEqual({
+    expect(await getTripChanges(TRIP, 51)).toMatchObject({
       ok: true,
       data: { cursor: 52, invitations: ["invitation"], log: [{ id: 12 }] },
     })
@@ -123,11 +124,14 @@ describe("getTripChanges", () => {
   it("returns only the new log entries when the trip details are edited", async () => {
     logEntries([{ id: 53, action: "trip_edited" }])
 
-    expect(await getTripChanges(TRIP, 52)).toEqual({
+    expect(await getTripChanges(TRIP, 52)).toMatchObject({
       ok: true,
       data: { cursor: 53, log: [{ id: 12 }] },
     })
     expect(getTrip).not.toHaveBeenCalled()
+    expect(listItems).not.toHaveBeenCalled()
+    expect(listExpenses).not.toHaveBeenCalled()
+    expect(listTripInvitations).not.toHaveBeenCalled()
   })
 
   it("says Trip not found for a trip the user is not on", async () => {
