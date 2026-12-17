@@ -24,6 +24,7 @@ export function TripDateField({
   value,
   earliest,
   latest,
+  disabled,
   onChange,
 }: {
   id: string
@@ -31,6 +32,7 @@ export function TripDateField({
   value: string
   earliest: string
   latest: string
+  disabled?: boolean
   onChange: (date: string) => void
 }) {
   const [open, setOpen] = useState(false)
@@ -47,6 +49,7 @@ export function TripDateField({
             id={id}
             type="button"
             variant="outline"
+            disabled={disabled}
             data-empty={!selected}
             className={cn(PICKER_TRIGGER, "justify-start")}
           >

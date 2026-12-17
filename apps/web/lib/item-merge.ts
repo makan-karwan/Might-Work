@@ -19,6 +19,21 @@ const FIELD_LABELS: Record<keyof ItemDraft, string> = {
   checkOutDate: "Check-out date",
 }
 
+const DRAFT_FIELDS = Object.keys(FIELD_LABELS) as (keyof ItemDraft)[]
+
+// The fields that differ between the draft the form was `opened` with and what is in it now.
+function changedFields(
+  opened: ItemDraft,
+  mine: ItemDraft
+): (keyof ItemDraft)[] {
+  return DRAFT_FIELDS.filter((field) => mine[field] !== opened[field])
+}
+
+// True when closing the form would lose something the member typed or chose.
+export function hasUnsavedChanges(opened: ItemDraft, mine: ItemDraft): boolean {
+  return changedFields(opened, mine).length > 0
+}
+
 // A field both members changed, with the other member's value ("" when they cleared it).
 export type FieldClash = { label: string; theirs: string }
 
@@ -30,8 +45,7 @@ export function mergeDrafts(
   mine: ItemDraft,
   theirs: ItemDraft
 ): { draft: ItemDraft; clashes: FieldClash[] } {
-  const fields = Object.keys(FIELD_LABELS) as (keyof ItemDraft)[]
-  const changedByMe = fields.filter((field) => mine[field] !== opened[field])
+  const changedByMe = changedFields(opened, mine)
   const changedByBoth = changedByMe.filter(
     (field) => theirs[field] !== opened[field] && theirs[field] !== mine[field]
   )

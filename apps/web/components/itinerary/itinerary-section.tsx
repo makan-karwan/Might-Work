@@ -18,19 +18,33 @@ import {
   ListIcon,
   PlusIcon,
 } from "lucide-react"
+import { toast } from "sonner"
 
 import {
   Alert,
   AlertDescription,
   AlertTitle,
 } from "@workspace/ui/components/alert"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@workspace/ui/components/alert-dialog"
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import { cn } from "@workspace/ui/lib/utils"
 
 import { DESTINATION_FONT } from "@/components/destination-cover"
 import { ItineraryItemCard } from "@/components/itinerary/itinerary-item-card"
-import { ItineraryItemForm } from "@/components/itinerary/itinerary-item-form"
+import {
+  ItineraryItemForm,
+  type ItineraryItemFormHandle,
+} from "@/components/itinerary/itinerary-item-form"
 import type { ItemKind, ItineraryItem } from "@/lib/itinerary"
 import {
   EMPTY_DAY_LABEL,
@@ -69,6 +83,8 @@ type ActiveForm =
 type KindFilter = "all" | ItemKind
 
 const MAX_COMPACT_PREVIEW_ITEMS = 5
+const STILL_SAVING_MESSAGE =
+  "Your item is still being saved. Try again in a moment."
 
 const TIMELINE_DOT_STYLES: Record<ItemKind, string> = {
   transport: "bg-primary ring-primary/20",
@@ -266,8 +282,11 @@ export function ItinerarySection({
   const [kindFilter, setKindFilter] = useState<KindFilter>("all")
   const [collapsedDates, setCollapsedDates] = useState<string[]>([])
   const [activeForm, setActiveForm] = useState<ActiveForm | null>(null)
+  // A form the member asked for, waiting until they agree to lose the changes in the open one.
+  const [requestedForm, setRequestedForm] = useState<ActiveForm | null>(null)
   const [statusMessage, setStatusMessage] = useState("")
   const formPanelRef = useRef<HTMLDivElement>(null)
+  const openFormRef = useRef<ItineraryItemFormHandle>(null)
 
   const tripBounds = { startDate: trip.startDate, endDate: trip.endDate }
   const allDays = groupItemsByDay(trip.startDate, trip.endDate, items)
@@ -313,37 +332,74 @@ export function ItinerarySection({
     setCollapsedDates(allDays.map((day) => day.date))
   }
 
+  // True when the open form is editing this item.
+  function isEditingItem(itemId: string): boolean {
+    return activeForm?.mode === "edit" && activeForm.itemId === itemId
+  }
+
+  // Shows a form on its trip day, in place of any other form.
+  function showForm(form: ActiveForm) {
+    setStatusMessage("")
+    expandDay(form.draft.date)
+    setActiveForm(form)
+    focusFormPanel()
+  }
+
+  // Shows a form, but never loses what is in the open one unseen: a save in progress has to finish
+  // first, so its error can still be shown, and unsaved changes are only discarded after asking.
+  function requestForm(form: ActiveForm) {
+    if (openFormRef.current?.isSaving) {
+      toast.info(STILL_SAVING_MESSAGE)
+      return
+    }
+    if (!openFormRef.current?.hasUnsavedChanges) {
+      showForm(form)
+      return
+    }
+    // Edit on the card of the item that is already being edited: there is nothing to replace.
+    if (form.mode === "edit" && isEditingItem(form.itemId)) {
+      focusFormPanel()
+      return
+    }
+    setRequestedForm(form)
+  }
+
+  // Discards the open form's changes for the form the member asked for.
+  function discardChanges() {
+    if (requestedForm) showForm(requestedForm)
+    setRequestedForm(null)
+  }
+
   // Opens the form to add a new item, pre-filling the chosen trip day.
   function openAddForm(date: string) {
-    setStatusMessage("")
-    expandDay(date)
-    setActiveForm({
+    requestForm({
       mode: "add",
       draft: createEmptyDraft(date),
       formKey: `add-${date}-${Date.now()}`,
     })
-    focusFormPanel()
   }
 
   // Opens the form pre-populated with an existing item for editing (US-10).
   function openEditForm(item: ItineraryItem) {
-    setStatusMessage("")
-    expandDay(item.date)
-    setActiveForm({
+    requestForm({
       mode: "edit",
       itemId: item.id,
       itemVersion: item.updatedAt,
       draft: draftFromItem(item),
       formKey: `edit-${item.id}-${item.updatedAt}`,
     })
-    focusFormPanel()
   }
 
-  // Applies an added or updated item to the list, reveals its day, and closes the form.
-  function handleSaved(saved: ItineraryItem, mode: "add" | "edit") {
+  // Applies an added or updated item to the list, reveals its day, and closes the form it was saved
+  // from. Another form can be open by then: deleting the item while it is being saved closes its form.
+  function handleSaved(
+    saved: ItineraryItem,
+    mode: "add" | "edit",
+    formKey: string
+  ) {
     setItems((current) => upsertItemInList(current, saved))
     expandDay(saved.date)
-    setActiveForm(null)
+    setActiveForm((current) => (current?.formKey === formKey ? null : current))
     setStatusMessage(
       mode === "edit"
         ? `Updated "${saved.title}".`
@@ -354,9 +410,7 @@ export function ItinerarySection({
   // Removes a deleted item and closes the edit form if that item was open.
   function handleDeleted(deleted: ItineraryItem) {
     setItems((current) => removeItemFromList(current, deleted.id))
-    if (activeForm?.mode === "edit" && activeForm.itemId === deleted.id) {
-      setActiveForm(null)
-    }
+    if (isEditingItem(deleted.id)) setActiveForm(null)
     setStatusMessage(`Deleted "${deleted.title}" from the itinerary.`)
   }
 
@@ -444,10 +498,11 @@ export function ItinerarySection({
       )}
 
       {/* Collapsible add/edit panel. */}
-      <div ref={formPanelRef}>
+      <div ref={formPanelRef} tabIndex={-1} className="outline-none">
         {activeForm && (
           <ItineraryItemForm
             key={activeForm.formKey}
+            ref={openFormRef}
             tripId={trip.id}
             bounds={tripBounds}
             existingItems={items}
@@ -457,12 +512,44 @@ export function ItinerarySection({
               activeForm.mode === "edit" ? activeForm.itemVersion : undefined
             }
             initialDraft={activeForm.draft}
-            onSaved={handleSaved}
+            onSaved={(item, mode) =>
+              handleSaved(item, mode, activeForm.formKey)
+            }
             onItemsLoaded={setItems}
             onCancel={() => setActiveForm(null)}
           />
         )}
       </div>
+
+      <AlertDialog
+        open={requestedForm !== null}
+        onOpenChange={(open) => {
+          if (!open) setRequestedForm(null)
+        }}
+      >
+        <AlertDialogContent
+          // Either answer leaves a form open, so continue there instead of at the top of the page.
+          onCloseAutoFocus={(event) => {
+            event.preventDefault()
+            formPanelRef.current?.focus({ preventScroll: true })
+            focusFormPanel()
+          }}
+        >
+          <AlertDialogHeader>
+            <AlertDialogTitle>Discard unsaved changes?</AlertDialogTitle>
+            <AlertDialogDescription>
+              The form you have open has changes that are not saved. They will
+              be lost if you open another one.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep editing</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={discardChanges}>
+              Discard changes
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Keep days full-width inside the page container, tightening vertical rhythm when all are compacted. */}
       <div className={allDaysCompact ? "space-y-4" : "space-y-8"}>
@@ -625,10 +712,7 @@ export function ItinerarySection({
                             item={item}
                             stopIndex={index + 1}
                             overlappingItems={clashes}
-                            isEditing={
-                              activeForm?.mode === "edit" &&
-                              activeForm.itemId === item.id
-                            }
+                            isEditing={isEditingItem(item.id)}
                             onEdit={openEditForm}
                             onDeleted={handleDeleted}
                           />

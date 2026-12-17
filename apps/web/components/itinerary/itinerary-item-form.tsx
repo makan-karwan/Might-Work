@@ -2,7 +2,14 @@
 
 // Form for adding (US-09) and editing (US-10) itinerary items, including notes and links (US-14).
 
-import { useState, type FormEvent } from "react"
+import {
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type FormEvent,
+  type Ref,
+} from "react"
 import {
   AlertTriangleIcon,
   BedDoubleIcon,
@@ -53,7 +60,11 @@ import {
   type ItineraryItem,
   type TransportMode,
 } from "@/lib/itinerary"
-import { mergeDrafts, type FieldClash } from "@/lib/item-merge"
+import {
+  hasUnsavedChanges,
+  mergeDrafts,
+  type FieldClash,
+} from "@/lib/item-merge"
 import {
   ITEM_KIND_LABELS,
   ITEM_KINDS,
@@ -71,7 +82,14 @@ import {
   type TripDateBounds,
 } from "@/lib/itinerary-view"
 
+// What the page has to know about the open form before it opens another one in its place.
+export type ItineraryItemFormHandle = {
+  isSaving: boolean
+  hasUnsavedChanges: boolean
+}
+
 type Props = {
+  ref?: Ref<ItineraryItemFormHandle>
   tripId: string
   bounds: TripDateBounds
   existingItems: readonly ItineraryItem[]
@@ -112,6 +130,7 @@ function KindIcon({ kind }: { kind: ItemKind }) {
 }
 
 export function ItineraryItemForm({
+  ref,
   tripId,
   bounds,
   existingItems,
@@ -135,8 +154,20 @@ export function ItineraryItemForm({
   const [warnedItemIds, setWarnedItemIds] = useState<string[]>([])
   const [error, setError] = useState("")
   const [isSubmitting, setIsSubmitting] = useState(false)
+  // The draft as it is now. Code that continues after an await still has the `draft` from before it.
+  const latestDraft = useRef(initialDraft)
 
   const editedItemId = mode === "edit" ? itemId : undefined
+  // True from the moment a live update removes the item from the trip.
+  const isDeleted =
+    editedItemId !== undefined &&
+    !existingItems.some((item) => item.id === editedItemId)
+  // Anything typed while saving would be lost when the form closes, and a deleted item cannot be
+  // saved. The text fields become read-only instead of disabled, so they keep the keyboard focus and
+  // their text can still be copied.
+  const isLocked = isSubmitting || isDeleted
+  const shownError = isDeleted ? ITEM_DELETED_ERROR : error
+  const isUnsaved = hasUnsavedChanges(opened.draft, draft)
   const overlappingItems = findOverlappingItems(
     { date: draft.date, startTime: draft.startTime, endTime: draft.endTime },
     existingItems,
@@ -146,8 +177,19 @@ export function ItineraryItemForm({
   const conflictAcknowledged =
     hasConflict && areOverlapsConfirmed(overlappingItems, warnedItemIds)
 
+  useEffect(() => {
+    latestDraft.current = draft
+  }, [draft])
+
+  useImperativeHandle(
+    ref,
+    () => ({ isSaving: isSubmitting, hasUnsavedChanges: isUnsaved }),
+    [isSubmitting, isUnsaved]
+  )
+
   // Normalizes a valid freeform time ("9:30" or "2:15 pm") to "HH:MM" when leaving the field.
   function formatTimeOnBlur(key: "startTime" | "endTime") {
+    if (isLocked) return
     const normalized = normalizeTimeInput(draft[key])
     if (normalized && normalized !== draft[key]) {
       setDraft((current) => ({ ...current, [key]: normalized }))
@@ -156,6 +198,7 @@ export function ItineraryItemForm({
 
   // Updates a single draft field and resets stale errors or conflict confirmation when schedule changes.
   function updateField<K extends keyof ItemDraft>(key: K, value: ItemDraft[K]) {
+    if (isLocked) return
     setDraft((current) => ({ ...current, [key]: value }))
     if (error) setError("")
     if (key === "date" || key === "startTime" || key === "endTime") {
@@ -167,7 +210,7 @@ export function ItineraryItemForm({
   // saving their own changes on top (US-10, US-14).
   function addOthersChanges(current: ItineraryItem) {
     const theirs = draftFromItem(current)
-    const merged = mergeDrafts(opened.draft, draft, theirs)
+    const merged = mergeDrafts(opened.draft, latestDraft.current, theirs)
     setDraft(merged.draft)
     setMergedClashes(merged.clashes)
     setOpened({ draft: theirs, version: current.updatedAt })
@@ -210,6 +253,9 @@ export function ItineraryItemForm({
     setError("")
     setMergedClashes(null)
     setIsSubmitting(true)
+    // Show the times as they are saved, because leaving a time field does nothing during a save.
+    const { startTime, endTime } = checked.data
+    setDraft((current) => ({ ...current, startTime, endTime }))
 
     try {
       const latest = await listItems(tripId)
@@ -242,12 +288,17 @@ export function ItineraryItemForm({
       <CardHeader className="border-b">
         <CardTitle>
           <h2>
-            {mode === "edit" ? "Edit itinerary item" : "Add itinerary item"}
+            {isDeleted
+              ? "Deleted itinerary item"
+              : mode === "edit"
+                ? "Edit itinerary item"
+                : "Add itinerary item"}
           </h2>
         </CardTitle>
         <CardDescription>
-          Choose a category, date ({bounds.startDate} to {bounds.endDate}) and
-          time slot.
+          {isDeleted
+            ? "Copy anything you want to keep before you close this form."
+            : `Choose a category, date (${bounds.startDate} to ${bounds.endDate}) and time slot.`}
         </CardDescription>
         <CardAction>
           <Button
@@ -255,6 +306,7 @@ export function ItineraryItemForm({
             variant="ghost"
             size="icon-sm"
             onClick={onCancel}
+            disabled={isSubmitting}
             aria-label="Close form"
           >
             <XIcon className="size-4" />
@@ -279,6 +331,7 @@ export function ItineraryItemForm({
                     size="sm"
                     variant={selected ? "default" : "outline"}
                     aria-pressed={selected}
+                    disabled={isLocked}
                     onClick={() => updateField("kind", kind)}
                     className="w-full"
                   >
@@ -295,6 +348,7 @@ export function ItineraryItemForm({
             <Label htmlFor="itinerary-title">Title</Label>
             <Input
               id="itinerary-title"
+              readOnly={isLocked}
               type="text"
               value={draft.title}
               onChange={(event) => updateField("title", event.target.value)}
@@ -311,6 +365,7 @@ export function ItineraryItemForm({
               value={draft.date}
               earliest={bounds.startDate}
               latest={bounds.endDate}
+              disabled={isLocked}
               onChange={(date) => updateField("date", date)}
             />
 
@@ -323,6 +378,7 @@ export function ItineraryItemForm({
                 </InputGroupAddon>
                 <InputGroupInput
                   id="itinerary-start-time"
+                  readOnly={isLocked}
                   type="text"
                   inputMode="text"
                   value={draft.startTime}
@@ -346,6 +402,7 @@ export function ItineraryItemForm({
                 </InputGroupAddon>
                 <InputGroupInput
                   id="itinerary-end-time"
+                  readOnly={isLocked}
                   type="text"
                   inputMode="text"
                   value={draft.endTime}
@@ -370,6 +427,7 @@ export function ItineraryItemForm({
                 value={draft.checkOutDate}
                 earliest={draft.date}
                 latest={bounds.endDate}
+                disabled={isLocked}
                 onChange={(date) => updateField("checkOutDate", date)}
               />
             </div>
@@ -382,6 +440,7 @@ export function ItineraryItemForm({
                 <Label htmlFor="itinerary-transport-mode">Transport mode</Label>
                 <Select
                   value={draft.transportMode}
+                  disabled={isLocked}
                   onValueChange={(value) =>
                     updateField("transportMode", value as TransportMode)
                   }
@@ -406,6 +465,7 @@ export function ItineraryItemForm({
                 <Label htmlFor="itinerary-from">From</Label>
                 <Input
                   id="itinerary-from"
+                  readOnly={isLocked}
                   type="text"
                   value={draft.from}
                   onChange={(event) => updateField("from", event.target.value)}
@@ -419,6 +479,7 @@ export function ItineraryItemForm({
                 <Label htmlFor="itinerary-to">To</Label>
                 <Input
                   id="itinerary-to"
+                  readOnly={isLocked}
                   type="text"
                   value={draft.to}
                   onChange={(event) => updateField("to", event.target.value)}
@@ -436,6 +497,7 @@ export function ItineraryItemForm({
               <Label htmlFor="itinerary-location">Location</Label>
               <Input
                 id="itinerary-location"
+                readOnly={isLocked}
                 type="text"
                 value={draft.location}
                 onChange={(event) =>
@@ -450,6 +512,7 @@ export function ItineraryItemForm({
               <Label htmlFor="itinerary-url">Web link</Label>
               <Input
                 id="itinerary-url"
+                readOnly={isLocked}
                 type="url"
                 value={draft.url}
                 onChange={(event) => updateField("url", event.target.value)}
@@ -462,6 +525,7 @@ export function ItineraryItemForm({
             <Label htmlFor="itinerary-note">Note</Label>
             <Textarea
               id="itinerary-note"
+              readOnly={isLocked}
               rows={3}
               value={draft.note}
               onChange={(event) => updateField("note", event.target.value)}
@@ -469,7 +533,7 @@ export function ItineraryItemForm({
             />
           </div>
 
-          {mergedClashes && (
+          {mergedClashes && !isDeleted && (
             <Alert>
               <UsersIcon />
               <AlertTitle>Another member changed this item</AlertTitle>
@@ -499,7 +563,7 @@ export function ItineraryItemForm({
             </Alert>
           )}
 
-          {hasConflict && (
+          {hasConflict && !isDeleted && (
             <Alert className="border-amber-500/40 bg-amber-500/10 text-amber-900 after:bg-amber-500 dark:text-amber-200">
               <AlertTriangleIcon />
               <AlertTitle>Scheduling conflict</AlertTitle>
@@ -512,9 +576,9 @@ export function ItineraryItemForm({
             </Alert>
           )}
 
-          {error && (
+          {shownError && (
             <Alert variant="destructive">
-              <AlertDescription>{error}</AlertDescription>
+              <AlertDescription>{shownError}</AlertDescription>
             </Alert>
           )}
 
@@ -527,7 +591,7 @@ export function ItineraryItemForm({
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={isSubmitting}>
+            <Button type="submit" disabled={isLocked}>
               {isSubmitting
                 ? "Saving..."
                 : conflictAcknowledged
