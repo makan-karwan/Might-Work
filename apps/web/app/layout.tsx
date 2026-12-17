@@ -1,13 +1,8 @@
 import type { Metadata } from "next"
-import { Inter } from "next/font/google"
 
-import "@workspace/ui/globals.css"
 import { Toaster } from "@workspace/ui/components/sonner"
 import { TooltipProvider } from "@workspace/ui/components/tooltip"
-import { ThemeProvider } from "@/components/theme-provider"
-import { cn } from "@workspace/ui/lib/utils"
-
-const inter = Inter({ subsets: ["latin"], variable: "--font-sans" })
+import { AppDocument } from "@/components/app-document"
 
 export const metadata: Metadata = {
   title: { default: "Rebaz", template: "%s · Rebaz" },
@@ -20,17 +15,9 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html
-      lang="en"
-      suppressHydrationWarning
-      className={cn("antialiased", "font-sans", inter.variable)}
-    >
-      <body>
-        <ThemeProvider>
-          <TooltipProvider>{children}</TooltipProvider>
-          <Toaster position="bottom-right" />
-        </ThemeProvider>
-      </body>
-    </html>
+    <AppDocument>
+      <TooltipProvider>{children}</TooltipProvider>
+      <Toaster position="bottom-right" />
+    </AppDocument>
   )
 }
