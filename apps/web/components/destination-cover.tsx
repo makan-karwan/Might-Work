@@ -35,7 +35,7 @@ export function DestinationCover({
       style={{ backgroundColor: destinationColor(city) }}
     >
       {children}
-      {imageUrl && (
+      {imageUrl?.trim() && attribution && (
         <CoverPhoto key={imageUrl} imageUrl={imageUrl} sizes={sizes}>
           {attribution}
         </CoverPhoto>
