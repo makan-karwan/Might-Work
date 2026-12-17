@@ -57,10 +57,8 @@ import { mergeDrafts, type FieldClash } from "@/lib/item-merge"
 import {
   ITEM_KIND_LABELS,
   ITEM_KINDS,
-  MAX_NOTE_LENGTH,
   MAX_TEXT_LENGTH,
   MAX_TITLE_LENGTH,
-  MAX_URL_LENGTH,
   TRANSPORT_MODE_LABELS,
   TRANSPORT_MODES,
   areOverlapsConfirmed,
@@ -432,7 +430,9 @@ export function ItineraryItemForm({
             </div>
           )}
 
-          {/* Optional location, web link and note (US-14). */}
+          {/* Optional location, web link and note (US-14). The link and the note have no maxLength,
+              because the browser would cut a long paste without telling the member. Saving refuses
+              long text instead. */}
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="itinerary-location">Location</Label>
@@ -456,7 +456,6 @@ export function ItineraryItemForm({
                 value={draft.url}
                 onChange={(event) => updateField("url", event.target.value)}
                 placeholder="https://example.com/booking"
-                maxLength={MAX_URL_LENGTH}
               />
             </div>
           </div>
@@ -469,7 +468,6 @@ export function ItineraryItemForm({
               value={draft.note}
               onChange={(event) => updateField("note", event.target.value)}
               placeholder="Booking reference or reminders (optional)"
-              maxLength={MAX_NOTE_LENGTH}
             />
           </div>
 

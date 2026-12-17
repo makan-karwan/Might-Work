@@ -71,6 +71,24 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+// Pastes like a browser, which silently drops what does not fit in a field's maxLength.
+function paste(id: string, text: string) {
+  const field = container.querySelector<HTMLInputElement | HTMLTextAreaElement>(
+    `#itinerary-${id}`
+  )!
+  const pasted = field.maxLength < 0 ? text : text.slice(0, field.maxLength)
+  // Use the native setter so React sees a change when the input event fires.
+  const setter = Object.getOwnPropertyDescriptor(
+    Object.getPrototypeOf(field),
+    "value"
+  )!.set!
+  act(() => {
+    setter.call(field, pasted)
+    field.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+  return field
+}
+
 async function save() {
   await act(async () => {
     container.querySelector<HTMLButtonElement>('button[type="submit"]')!.click()
@@ -78,12 +96,39 @@ async function save() {
 }
 
 describe("ItineraryItemForm text limits (US-14)", () => {
-  it("limits the note and the web link to what the server accepts", () => {
-    const note = container.querySelector<HTMLTextAreaElement>("#itinerary-note")
-    const url = container.querySelector<HTMLInputElement>("#itinerary-url")
-    expect(note?.maxLength).toBe(NOTE_LIMIT)
-    expect(url?.maxLength).toBe(URL_LIMIT)
-  })
+  it.each([
+    ["note", "x".repeat(2500), NOTE_LIMIT, "The note is too long."],
+    [
+      "url",
+      "https://example.com/".padEnd(2300, "x"),
+      URL_LIMIT,
+      "The web link is too long.",
+    ],
+  ])(
+    "keeps a pasted %s that is too long and refuses it until it is shorter",
+    async (id, text, limit, message) => {
+      const field = paste(id, text)
+      await save()
+
+      expect(container.textContent).toContain(message)
+      expect(field.value).toBe(text)
+      expect(listItems).not.toHaveBeenCalled()
+      expect(updateItem).not.toHaveBeenCalled()
+
+      const shorter = text.slice(0, limit)
+      paste(id, shorter)
+      expect(container.textContent).not.toContain(message)
+
+      vi.mocked(listItems).mockResolvedValue(success([ITEM]))
+      vi.mocked(updateItem).mockResolvedValue(success(ITEM))
+      await save()
+      expect(updateItem).toHaveBeenCalledExactlyOnceWith(
+        ITEM.id,
+        expect.objectContaining({ [id]: shorter }),
+        ITEM.updatedAt
+      )
+    }
+  )
 
   it.each([
     [{ note: "x".repeat(NOTE_LIMIT + 1) }, "The note is too long."],

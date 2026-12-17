@@ -384,7 +384,7 @@ export function validateItemDraft(
     return failure("The location is too long.")
   }
 
-  // maxLength only limits what is typed or pasted, not a value merged in from another member's version.
+  // The form does not limit how much text the note and the web link take, so it is checked here.
   const note = cleanText(draft.note)
   if ((note?.length ?? 0) > MAX_NOTE_LENGTH) {
     return failure("The note is too long.")

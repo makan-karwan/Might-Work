@@ -74,10 +74,11 @@ export function FinishSignUpForm() {
             autoComplete="new-password"
             required
             minLength={MIN_PASSWORD_LENGTH}
+            aria-describedby="password-hint"
             value={password}
             onChange={(event) => setPassword(event.target.value)}
           />
-          <FieldDescription>
+          <FieldDescription id="password-hint">
             At least {MIN_PASSWORD_LENGTH} characters.
           </FieldDescription>
         </Field>

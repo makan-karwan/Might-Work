@@ -56,7 +56,12 @@ async function submitPassword(password: string) {
 
 describe("FinishSignUpForm password length (US-07)", () => {
   it("says how long the password must be", () => {
-    expect(container.textContent).toContain("At least 8 characters.")
+    const input = container.querySelector("#new-password")!
+    // The hint is linked to the field, so screen readers read it there too.
+    const hint = input.getAttribute("aria-describedby")
+    expect(document.getElementById(hint!)?.textContent).toBe(
+      "At least 8 characters."
+    )
   })
 
   it.each(["sixsix", "seven77"])(
