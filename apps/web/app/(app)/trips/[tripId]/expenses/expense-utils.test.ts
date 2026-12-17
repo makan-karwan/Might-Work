@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  describeSharingRule,
   formatAmount,
+  formatExpenseSharers,
   formatExpenseSplitHint,
   parseExpenseAmount,
   previewShares,
@@ -68,5 +70,46 @@ describe("expense preview", () => {
 
   it("never shows a negative share", () => {
     expect(previewShares(0.01, ["a", "b"])).toEqual([0.01, 0])
+  })
+})
+
+describe("who shares an expense", () => {
+  const DINNER = { createdAt: "2026-12-02T10:00:00+00:00" }
+  const sara = { id: "a", name: "Sara", joinedAt: "2026-12-01T10:00:00+00:00" }
+  const omar = { id: "b", name: "Omar", joinedAt: "2026-12-01T10:00:00+00:00" }
+  const lina = { id: "c", name: "Lina", joinedAt: "2026-12-01T10:00:00+00:00" }
+  const late = { id: "d", name: "Ali", joinedAt: "2026-12-03T10:00:00+00:00" }
+
+  it("names every member who shares it when someone joined later", () => {
+    expect(formatExpenseSharers(DINNER, [sara, late])).toBe(
+      "Shared only by Sara"
+    )
+    expect(formatExpenseSharers(DINNER, [sara, omar, late])).toBe(
+      "Shared only by Sara and Omar"
+    )
+    expect(formatExpenseSharers(DINNER, [sara, omar, lina, late])).toBe(
+      "Shared only by Sara, Omar and Lina"
+    )
+  })
+
+  it("says nothing when every current member shares it", () => {
+    expect(formatExpenseSharers(DINNER, [sara, omar])).toBeNull()
+    // Nobody from that time is left, so the newer members share it.
+    expect(formatExpenseSharers(DINNER, [late])).toBeNull()
+    expect(formatExpenseSharers(DINNER, [])).toBeNull()
+  })
+
+  it("explains the exception only when the trip has such an expense", () => {
+    const rule = describeSharingRule([], [sara])
+    expect(rule).toBe(
+      "Each expense is shared equally between the current members who were on the trip when it was recorded. Anyone who joined later owes nothing for it."
+    )
+    expect(describeSharingRule([DINNER], [sara, late])).toBe(rule)
+    expect(describeSharingRule([DINNER], [])).toBe(rule)
+
+    const later = { createdAt: "2026-12-04T10:00:00+00:00" }
+    expect(describeSharingRule([later, DINNER], [late])).toBe(
+      `${rule} The exception: if nobody from that time is still on the trip, all current members share the expense.`
+    )
   })
 })
