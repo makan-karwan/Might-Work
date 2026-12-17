@@ -1,6 +1,6 @@
 // Drives a live trip page in a test: renders the real component in happy-dom, lets the test answer
 // its polls when it wants, and clicks and types like a member would.
-import { act, createElement, type ReactElement } from "react"
+import { act, createElement, StrictMode, type ReactElement } from "react"
 import { createRoot } from "react-dom/client"
 import { vi } from "vitest"
 
@@ -20,7 +20,8 @@ export function openCall<T>() {
   return { promise, answer }
 }
 
-// Renders the page with a fetch that records every poll. Needs fake timers.
+// Renders the page with a fetch that records every poll. Needs fake timers. In strict mode, as in
+// development: React then runs every effect, its cleanup and the effect again.
 export async function renderLivePage(page: ReactElement) {
   const polls: { url: string; answer: (response: Response) => void }[] = []
   const fetchMock = vi.fn((url: string) => {
@@ -32,7 +33,8 @@ export async function renderLivePage(page: ReactElement) {
 
   const container = document.body.appendChild(document.createElement("div"))
   const root = createRoot(container)
-  await act(async () => root.render(createElement(TooltipProvider, null, page)))
+  const provider = createElement(TooltipProvider, null, page)
+  await act(async () => root.render(createElement(StrictMode, null, provider)))
 
   return {
     text: () => document.body.textContent ?? "",

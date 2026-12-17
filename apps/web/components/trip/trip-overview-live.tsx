@@ -87,7 +87,7 @@ export function TripOverviewLive({
   async function reloadItems() {
     if (isReloadingItems.current) return
     isReloadingItems.current = true
-    const result = await loadLatest(() => listItems(trip.id))
+    const result = await loadLatest(() => listItems(trip.id), "items")
     isReloadingItems.current = false
     if (!result.ok) return
 
@@ -98,7 +98,10 @@ export function TripOverviewLive({
   // Reloads pending invitations and updates the trip status badge after sending an invite.
   function handleInvited() {
     void (async () => {
-      const result = await loadLatest(() => listTripInvitations(trip.id))
+      const result = await loadLatest(
+        () => listTripInvitations(trip.id),
+        "invitations"
+      )
       if (!result.ok) return
 
       setInvitations(result)

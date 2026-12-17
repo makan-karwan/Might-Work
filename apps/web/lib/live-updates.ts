@@ -17,6 +17,8 @@ import type {
 
 export const LIVE_REFRESH_INTERVAL_MS = 5_000
 export const MAX_LIVE_LOG_ENTRIES = 20
+// How many times a page loads a list at most when the list keeps changing while it is loading.
+export const MAX_LIST_LOADS = 3
 
 const HTTP_UNAUTHORIZED = 401
 const HTTP_FORBIDDEN = 403
