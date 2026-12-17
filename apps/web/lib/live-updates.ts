@@ -81,17 +81,18 @@ export function upsertExpenseInList(
   )
 }
 
-// Orders trip members consistently by join timestamp and id for deterministic cent splitting.
+// Orders trip members consistently by join timestamp and id for deterministic cent splitting. The
+// join time stays, because expenses are only shared between members who had joined by then.
 export function sortMembersForDisplay(
   members: readonly Pick<TripMember, "id" | "name" | "joinedAt">[]
-): { id: string; name: string }[] {
+): { id: string; name: string; joinedAt: string }[] {
   return [...members]
     .sort(
       (first, second) =>
         first.joinedAt.localeCompare(second.joinedAt) ||
         first.id.localeCompare(second.id)
     )
-    .map(({ id, name }) => ({ id, name }))
+    .map(({ id, name, joinedAt }) => ({ id, name, joinedAt }))
 }
 
 // Recomputes an upcoming trip's status badge when members join or invitations are sent live.
