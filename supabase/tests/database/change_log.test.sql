@@ -2,7 +2,7 @@
 begin;
 \ir _setup.psql
 
-select plan(38);
+select plan(39);
 
 -- The set-up data was added by an admin, so start each check from an empty log.
 delete from public.change_log;
@@ -171,14 +171,16 @@ select pg_temp.act_as('00000000-0000-0000-0000-00000000000c', 'carol@example.com
 select public.leave_trip('10000000-0000-0000-0000-000000000001');
 select pg_temp.act_as_admin();
 select is(pg_temp.last_entry(), 'member_left | Carol | left the trip', 'Leaving the trip is logged');
+
+-- The other members can no longer read Carol's profile, so the entry itself must name her.
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000a', 'alice@example.com');
 select results_eq(
   $$ select item_id, item_title from public.change_log where action = 'member_left' $$,
-  $$ values ('00000000-0000-0000-0000-00000000000c'::uuid, 'a former member'::text) $$,
-  'The entry keeps the id of the member who left, not their name'
+  $$ values ('00000000-0000-0000-0000-00000000000c'::uuid, 'Carol'::text) $$,
+  'The other members can read who left'
 );
 
 -- Withdrawing a pending invitation. Dave's invitation was sent earlier.
-select pg_temp.act_as('00000000-0000-0000-0000-00000000000a', 'alice@example.com');
 delete from public.invitations
 where trip_id = '10000000-0000-0000-0000-000000000001' and email = 'dave@example.com';
 select is(
@@ -226,6 +228,18 @@ select results_eq(
   $$ values (null::uuid, null::uuid, 'a former member'::text, 'left the trip'::text) $$,
   'A membership removed with the account is logged without a name or an id'
 );
+
+-- Carol left earlier and now deletes her account: her entry keeps neither her name nor her id.
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000c', 'carol@example.com');
+select public.delete_account();
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000a', 'alice@example.com');
+select is(
+  (select count(*) from public.change_log
+   where action = 'member_left' and (item_id = '00000000-0000-0000-0000-00000000000c' or item_title = 'Carol'))::int,
+  0,
+  'Deleting an account erases the name and id from the entry for leaving the trip'
+);
+select pg_temp.act_as_admin();
 
 -- Nothing is logged for a trip that is being deleted, and its log goes with it.
 delete from public.trips where id = '10000000-0000-0000-0000-000000000001';

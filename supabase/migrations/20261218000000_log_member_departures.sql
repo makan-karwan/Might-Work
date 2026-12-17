@@ -8,9 +8,9 @@
 --
 -- Nothing is logged when the whole trip is deleted (its members and invitations go with it).
 -- Removing an old accepted invitation (invite_to_trip) or deleting the invitations sent to
--- the person whose account is being deleted (delete_account) is not a withdrawal. No email or name
--- is copied into the new entries, and the id of a member whose account is being deleted is not
--- kept, so deleting an account never has to scrub them.
+-- the person whose account is being deleted (delete_account) is not a withdrawal. The withdrawal
+-- entry does not copy the email. member_left keeps the name of someone who left, so delete_account
+-- now erases it (below); a member removed by the account deletion itself is logged without name or id.
 
 alter table public.change_log drop constraint change_log_action_check;
 
@@ -97,12 +97,13 @@ begin
       select p.name into v_item_title from public.profiles p where p.id = new.user_id;
       v_summary := 'joined the trip';
     else
-      -- The name is not copied: the person may be deleting their account, which removes it. When
-      -- the profile is already gone the account is being deleted, so their id is not kept either.
+      -- The name is copied like member_joined does, because the other members can no longer read
+      -- the profile of someone who left. When the profile is already gone the account is being
+      -- deleted, so neither the name nor the id is kept.
       v_trip_id := old.trip_id;
       v_action := 'member_left';
-      select p.id into v_item_id from public.profiles p where p.id = old.user_id;
-      v_item_title := 'a former member';
+      select p.id, p.name into v_item_id, v_item_title from public.profiles p where p.id = old.user_id;
+      v_item_title := coalesce(v_item_title, 'a former member');
       v_summary := 'left the trip';
     end if;
 
@@ -179,3 +180,49 @@ drop trigger trip_members_log_change on public.trip_members;
 create trigger trip_members_log_change
   after insert or delete on public.trip_members
   for each row execute function public.log_trip_change();
+
+-- NFR-04 (#50): as before (20261217000001_erase_account_data.sql), plus "left the trip" entries
+-- keep the event without the name and id copied when it was logged.
+create or replace function public.delete_account()
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_user_id uuid := auth.uid();
+  v_emails text[];
+begin
+  if v_user_id is null then
+    raise exception 'Not logged in' using errcode = '42501';
+  end if;
+
+  -- Invitations are stored in lower case; check the login's email and the profile's in case they differ.
+  select array_remove(array[lower(u.email), lower(p.email)], null)
+  into v_emails
+  from auth.users u
+  left join public.profiles p on p.id = u.id
+  where u.id = v_user_id;
+
+  -- "invited sam@example.com" keeps the event, without the email.
+  update public.change_log
+  set item_title = 'a former member', summary = 'invited a former member'
+  where action = 'member_invited' and item_title = any (v_emails);
+
+  -- "joined the trip" keeps the event, without the name copied when it was logged.
+  update public.change_log
+  set item_title = 'a former member'
+  where action = 'member_joined' and item_id = v_user_id;
+
+  -- "left the trip" keeps the event, without the name and id copied when it was logged.
+  update public.change_log
+  set item_title = 'a former member', item_id = null
+  where action = 'member_left' and item_id = v_user_id;
+
+  delete from public.invitations where email = any (v_emails);
+
+  -- The rest follows from the foreign keys: the profile and memberships go, and trip content stays
+  -- without their name.
+  delete from auth.users where id = v_user_id;
+end;
+$$;
