@@ -68,7 +68,7 @@
   --destructive: oklch(0.577 0.245 27.325);
   --border: oklch(0.92 0.004 286.32);
   --input: oklch(0.92 0.004 286.32);
-  --ring: oklch(0.705 0.015 286.067);
+  --ring: oklch(0.141 0.005 285.823);
   --chart-1: oklch(0.828 0.111 230.318);
   --chart-2: oklch(0.685 0.169 237.323);
   --chart-3: oklch(0.588 0.158 241.966);
@@ -103,7 +103,7 @@
   --destructive: oklch(0.704 0.191 22.216);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.552 0.016 285.938);
+  --ring: oklch(0.985 0 0);
   --chart-1: oklch(0.828 0.111 230.318);
   --chart-2: oklch(0.685 0.169 237.323);
   --chart-3: oklch(0.588 0.158 241.966);
@@ -121,7 +121,7 @@
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring;
   }
   body {
     @apply bg-background text-foreground;
@@ -130,4 +130,41 @@
   [role="button"]:not(:disabled) {
     cursor: pointer;
   }
+}
+
+/* Visible keyboard focus, with a contrast of at least 3:1 (WCAG 2.4.7 and 1.4.11). These rules are
+   outside the layers, so they win over the classes of the generated shadcn components. */
+
+/* The components draw the ring of a button or link at 20-50% opacity, which is too faint. */
+a:focus-visible,
+button:focus-visible {
+  @apply ring-ring;
+}
+
+/* Fields show focus with their underline. Without this rule the red underline of a field with an
+   error does not change, and neither does that of the search field in a command list. */
+:is(
+  [data-slot="input"],
+  [data-slot="textarea"],
+  [data-slot="select-trigger"]
+):focus-visible,
+[data-slot="input-group"]:has(> :is(input, textarea):focus-visible) {
+  @apply border-b-ring;
+}
+
+/* The active choice of a menu, select or command list only has a slightly different background. The
+   outline is drawn inside it, so the list does not cut it off. A command list keeps the focus in its
+   text field, so there the active choice is the selected one. */
+[role^="menuitem"]:focus-visible,
+[role="option"]:focus-visible,
+[data-slot="command-item"][data-selected="true"] {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+/* Toasts bring their own ring, a faint black one that a dark page hides completely. */
+[data-sonner-toast]:focus-visible,
+[data-sonner-toast][data-styled] [data-button]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }

@@ -7,6 +7,7 @@ import { destinationColor } from "@/lib/trip-display"
 export const DESTINATION_FONT = "font-sans font-bold tracking-tight"
 
 // Keep the city colour beneath the photo and mute the whole cover for past trips.
+// The cover is dark in both themes, so focus rings on it are always white.
 export function DestinationCover({
   city,
   imageUrl,
@@ -27,14 +28,14 @@ export function DestinationCover({
   return (
     <div
       className={cn(
-        "relative isolate flex flex-col justify-end overflow-hidden text-white",
+        "relative isolate flex flex-col justify-end overflow-hidden text-white [--ring:white]",
         muted && "saturate-[.35]",
         className
       )}
       style={{ backgroundColor: destinationColor(city) }}
     >
       {children}
-      {imageUrl && (
+      {imageUrl?.trim() && attribution && (
         <CoverPhoto key={imageUrl} imageUrl={imageUrl} sizes={sizes}>
           {attribution}
         </CoverPhoto>
