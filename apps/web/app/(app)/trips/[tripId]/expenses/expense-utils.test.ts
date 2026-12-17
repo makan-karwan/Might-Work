@@ -102,7 +102,7 @@ describe("who shares an expense", () => {
   it("explains the exception only when the trip has such an expense", () => {
     const rule = describeSharingRule([], [sara])
     expect(rule).toBe(
-      "Each expense is shared equally between the current members who were on the trip when it was recorded. Anyone who joined later owes nothing for it."
+      "Each expense is shared equally between the current members who were on the trip when it was recorded, whatever date it shows. Anyone who joined or rejoined later owes nothing for it."
     )
     expect(describeSharingRule([DINNER], [sara, late])).toBe(rule)
     expect(describeSharingRule([DINNER], [])).toBe(rule)

@@ -11,8 +11,10 @@ const DECIMAL_PLACES = 2
 const MAX_AMOUNT_CENTS = 9_999_999_999
 const AMOUNT_PATTERN = /^(\d+)(?:\.(\d{1,2}))?$/
 const AMOUNT_RANGE_ERROR = "Enter an amount more than 0, up to 99999999.99."
+// The page only shows the date someone chose for an expense, but what counts is when it was recorded.
+// Someone who leaves and rejoins gets a new join time.
 const SHARING_RULE =
-  "Each expense is shared equally between the current members who were on the trip when it was recorded. Anyone who joined later owes nothing for it."
+  "Each expense is shared equally between the current members who were on the trip when it was recorded, whatever date it shows. Anyone who joined or rejoined later owes nothing for it."
 const SHARING_EXCEPTION =
   "The exception: if nobody from that time is still on the trip, all current members share the expense."
 const NAME_LIST = new Intl.ListFormat("en-GB", { type: "conjunction" })

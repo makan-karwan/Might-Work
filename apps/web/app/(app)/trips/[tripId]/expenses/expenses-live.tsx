@@ -226,7 +226,7 @@ export function ExpensesLive({ tripId, initialData, initialCursor }: Props) {
                         <p className="font-medium break-words">
                           {expense.description}
                         </p>
-                        <p className="text-sm text-muted-foreground">
+                        <p className="text-sm break-words text-muted-foreground">
                           Paid by{" "}
                           {expense.paidBy?.name ??
                             (expense.payerId

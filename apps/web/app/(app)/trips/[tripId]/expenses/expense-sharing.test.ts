@@ -26,7 +26,7 @@ const LINA = { id: "c", name: "Lina", joinedAt: "2026-12-05T10:00:00Z" }
 const ALI = { id: "d", name: "Ali", joinedAt: "2026-12-06T10:00:00Z" }
 
 const RULE =
-  "Each expense is shared equally between the current members who were on the trip when it was recorded. Anyone who joined later owes nothing for it."
+  "Each expense is shared equally between the current members who were on the trip when it was recorded, whatever date it shows. Anyone who joined or rejoined later owes nothing for it."
 const EXCEPTION = "The exception: if nobody from that time is still on the trip"
 
 type Member = typeof SARA
