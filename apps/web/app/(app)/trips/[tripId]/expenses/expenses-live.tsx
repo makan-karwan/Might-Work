@@ -19,7 +19,11 @@ import { sortMembersForDisplay, upsertExpenseInList } from "@/lib/live-updates"
 
 import { ExpenseForm } from "./expense-form"
 import { summarizeExpenses, type ExpensePageData } from "./expense-page-data"
-import { formatAmount } from "./expense-utils"
+import {
+  describeSharingRule,
+  formatAmount,
+  formatExpenseSharers,
+} from "./expense-utils"
 
 type Props = {
   tripId: string
@@ -67,7 +71,7 @@ export function ExpensesLive({ tripId, initialData, initialCursor }: Props) {
         <p className="text-sm text-muted-foreground">{initialData.tripTitle}</p>
         <h1 className="text-3xl font-semibold">Expenses</h1>
         <p className="text-sm text-muted-foreground">
-          Shared equally between the trip&apos;s current members.
+          {describeSharingRule(expenses, members)}
         </p>
       </header>
 
@@ -218,18 +222,25 @@ export function ExpensesLive({ tripId, initialData, initialCursor }: Props) {
                       key={expense.id}
                       className="flex flex-wrap justify-between gap-3 py-3 first:pt-0 last:pb-0"
                     >
-                      <div className="min-w-0 space-y-1">
+                      <div className="min-w-0 flex-1 space-y-1">
                         <p className="font-medium break-words">
                           {expense.description}
                         </p>
-                        <p className="text-sm text-muted-foreground">
+                        <p className="text-sm break-words text-muted-foreground">
                           Paid by{" "}
                           {expense.paidBy?.name ??
                             (expense.payerId
                               ? "Former member"
                               : "Deleted member")}{" "}
-                          · <time dateTime={expense.date}>{expense.date}</time>
+                          ·{" "}
+                          <time
+                            dateTime={expense.date}
+                            className="whitespace-nowrap"
+                          >
+                            {expense.date}
+                          </time>
                         </p>
+                        <ExpenseSharers expense={expense} members={members} />
                       </div>
                       <p className="shrink-0 tabular-nums">
                         {formatAmount(expense.amount)}
@@ -244,4 +255,18 @@ export function ExpensesLive({ tripId, initialData, initialCursor }: Props) {
       </div>
     </div>
   )
+}
+
+// The line under an expense that only some of the current members share; nothing when all of them do.
+function ExpenseSharers({
+  expense,
+  members,
+}: {
+  expense: ExpensePageData["expenses"][number]
+  members: ExpensePageData["members"]
+}) {
+  const sharers = formatExpenseSharers(expense, members)
+  if (!sharers) return null
+
+  return <p className="text-sm break-words text-muted-foreground">{sharers}</p>
 }

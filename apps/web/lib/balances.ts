@@ -29,20 +29,30 @@ type MemberToCharge = {
   joinedAt?: string
 }
 
-// The members who share an expense: those who had joined the trip when it was recorded. Someone who
-// joined later owes nothing for it. If none of them are current members any more (the people it
-// was shared with have all left), everyone shares it, so the balances still add up to zero.
-function sharingMembers(
-  expense: ExpenseToSplit,
-  members: MemberToCharge[]
-): string[] {
-  const joined = members.filter(
+// The current members who had joined the trip when an expense was recorded. Compares times, not
+// text, because Postgres trims fractional seconds.
+export function membersWhoHadJoined<Member extends MemberToCharge>(
+  expense: Pick<ExpenseToSplit, "createdAt">,
+  members: readonly Member[]
+): Member[] {
+  return members.filter(
     (member) =>
       !member.joinedAt ||
       !expense.createdAt ||
       !(Date.parse(member.joinedAt) > Date.parse(expense.createdAt))
   )
-  return (joined.length > 0 ? joined : members).map((member) => member.id)
+}
+
+// The members who share an expense: those who had joined the trip when it was recorded. Someone who
+// joined later owes nothing for it. If none of them are current members any more (the people it
+// was shared with have all left), everyone shares it, so the balances still add up to zero.
+// The expenses page uses it too, so what it says always matches the balances.
+export function sharingMembers<Member extends MemberToCharge>(
+  expense: Pick<ExpenseToSplit, "createdAt">,
+  members: readonly Member[]
+): Member[] {
+  const joined = membersWhoHadJoined(expense, members)
+  return joined.length > 0 ? joined : [...members]
 }
 
 // One balance per member, in the order given, then one per former member who paid for the group.
@@ -64,7 +74,7 @@ export function computeBalances(
     // The cents that do not divide evenly go to the first sharing members, one each.
     const remainder = total - share * sharing.length
 
-    sharing.forEach((id, index) => {
+    sharing.forEach(({ id }, index) => {
       cents.set(id, cents.get(id)! - share - (index < remainder ? 1 : 0))
     })
 
