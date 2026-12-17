@@ -493,7 +493,9 @@ export function ItineraryItemForm({
             </div>
           )}
 
-          {/* Optional location, web link and note (US-14). */}
+          {/* Optional location, web link and note (US-14). The link and the note have no maxLength,
+              because the browser would cut a long paste without telling the member. Saving refuses
+              long text instead. */}
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="itinerary-location">Location</Label>

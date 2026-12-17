@@ -47,7 +47,41 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers()
+  vi.unstubAllGlobals()
 })
+
+// Stands in for the browser's document, which node tests do not have, so a test can hide the tab.
+class FakeDocument extends EventTarget {
+  visibilityState: DocumentVisibilityState = "visible"
+
+  show(visibilityState: DocumentVisibilityState) {
+    this.visibilityState = visibilityState
+    this.dispatchEvent(new Event("visibilitychange"))
+  }
+}
+
+// Installs a FakeDocument whose tab starts out visible or hidden.
+function stubDocument(
+  visibilityState: DocumentVisibilityState = "visible"
+): FakeDocument {
+  const fakeDocument = new FakeDocument()
+  fakeDocument.visibilityState = visibilityState
+  vi.stubGlobal("document", fakeDocument)
+  return fakeDocument
+}
+
+// A fetch whose requests stay open until the test answers them, in the order they were sent.
+function openFetch() {
+  const open: ((response: Response) => void)[] = []
+  const fetchMock = vi.fn<typeof fetch>(
+    () => new Promise<Response>((resolve) => open.push(resolve))
+  )
+  async function answer(body: unknown, status = 200) {
+    open.shift()?.(jsonResponse(body, status))
+    await vi.advanceTimersByTimeAsync(0)
+  }
+  return { fetchMock, answer }
+}
 
 describe("mergeLiveLog", () => {
   it("keeps existing entries when incoming is empty or undefined", () => {
@@ -478,6 +512,91 @@ describe("startTripChangesPoller", () => {
     expect(onChanges).not.toHaveBeenCalled()
   })
 
+  it("ignores a response that started before the member's last change, and asks again at once", async () => {
+    const { fetchMock, answer } = openFetch()
+    const onChanges = vi.fn()
+    let localChanges = 0
+
+    const stop = startTripChangesPoller({
+      tripId: TRIP_ID,
+      initialCursor: 42,
+      fetchImpl: fetchMock,
+      localChangeCount: () => localChanges,
+      onChanges,
+    })
+    await vi.advanceTimersByTimeAsync(LIVE_REFRESH_INTERVAL_MS)
+    await answer({ cursor: 42, seen: [42], readAt: 1000 })
+    expect(onChanges).toHaveBeenCalledTimes(1)
+
+    // The member saves something while the second poll is on its way.
+    await vi.advanceTimersByTimeAsync(LIVE_REFRESH_INTERVAL_MS)
+    localChanges += 1
+    await answer({ cursor: 43, seen: [42, 43], readAt: 6000, items: [] })
+    expect(onChanges).toHaveBeenCalledTimes(1)
+
+    // The next poll does not wait, and asks for everything the ignored response had in it.
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+    const urls = fetchMock.mock.calls.map(([url]) => url)
+    expect(urls[1]).toBe(
+      `/api/trips/${TRIP_ID}/changes?after=42&seen=42&since=1000`
+    )
+    expect(urls[2]).toBe(urls[1])
+
+    // It started after the change, so its lists are shown and polling goes on as usual.
+    const entries = { log: [makeEntry(44), makeEntry(43)] }
+    await answer({ cursor: 44, seen: [43, 44], readAt: 6100, ...entries })
+    expect(onChanges).toHaveBeenLastCalledWith(
+      expect.objectContaining({ cursor: 44, ...entries })
+    )
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+    await vi.advanceTimersByTimeAsync(LIVE_REFRESH_INTERVAL_MS)
+    expect(fetchMock.mock.lastCall?.[0]).toBe(
+      `/api/trips/${TRIP_ID}/changes?after=44&seen=43,44&since=6100`
+    )
+    stop()
+  })
+
+  it("keeps the first cursor even if the member changed something meanwhile", async () => {
+    const { fetchMock, answer } = openFetch()
+    let localChanges = 0
+    const stop = startTripChangesPoller({
+      tripId: TRIP_ID,
+      fetchImpl: fetchMock,
+      localChangeCount: () => localChanges,
+      onChanges: vi.fn(),
+    })
+
+    // It brings no lists, and a later first cursor would skip other members' changes before it.
+    localChanges += 1
+    await answer({ cursor: 10 })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(LIVE_REFRESH_INTERVAL_MS)
+    expect(fetchMock.mock.lastCall?.[0]).toBe(
+      `/api/trips/${TRIP_ID}/changes?after=10`
+    )
+    stop()
+  })
+
+  it("gets the first cursor in a hidden tab too, then waits until the tab is visible", async () => {
+    const fakeDocument = stubDocument("hidden")
+    const { fetchMock, answer } = openFetch()
+    const stop = startTripChangesPoller({
+      tripId: TRIP_ID,
+      fetchImpl: fetchMock,
+      onChanges: vi.fn(),
+    })
+
+    await answer({ cursor: 10 })
+    await vi.advanceTimersByTimeAsync(LIVE_REFRESH_INTERVAL_MS * 10)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    fakeDocument.show("visible")
+    expect(fetchMock.mock.lastCall?.[0]).toBe(
+      `/api/trips/${TRIP_ID}/changes?after=10`
+    )
+    stop()
+  })
+
   it("polls with default globals when fetchImpl is omitted", async () => {
     const spy = vi
       .spyOn(globalThis, "fetch")
@@ -545,5 +664,121 @@ describe("startMyTripsPoller", () => {
     const stopBeforeTick = startMyTripsPoller({ onSnapshot })
     stopBeforeTick()
     expect(spy).not.toHaveBeenCalled()
+  })
+})
+
+// Starts each kind of poller with a 5-second wait before its first poll.
+const POLLERS = [
+  [
+    "startTripChangesPoller",
+    { cursor: 1 },
+    (fetchImpl: typeof fetch, onStateChange?: () => void) =>
+      startTripChangesPoller({
+        tripId: TRIP_ID,
+        initialCursor: 1,
+        fetchImpl,
+        onChanges: vi.fn(),
+        onStateChange,
+      }),
+  ],
+  [
+    "startMyTripsPoller",
+    { trips: [], invitations: [] },
+    (fetchImpl: typeof fetch, onStateChange?: () => void) =>
+      startMyTripsPoller({ fetchImpl, onSnapshot: vi.fn(), onStateChange }),
+  ],
+] as const
+
+describe.each(POLLERS)("%s in a hidden tab", (_name, body, start) => {
+  it("pauses, then polls right away and every 5 seconds once the tab is visible", async () => {
+    const fakeDocument = stubDocument()
+    const { fetchMock, answer } = openFetch()
+    const stop = start(fetchMock)
+    await vi.advanceTimersByTimeAsync(LIVE_REFRESH_INTERVAL_MS)
+    await answer(body)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    fakeDocument.show("hidden")
+    await vi.advanceTimersByTimeAsync(LIVE_REFRESH_INTERVAL_MS * 10)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    fakeDocument.show("visible")
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    await answer(body)
+    await vi.advanceTimersByTimeAsync(LIVE_REFRESH_INTERVAL_MS - 1)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+    stop()
+  })
+
+  it("does not poll in a tab that was opened in the background", async () => {
+    const fakeDocument = stubDocument("hidden")
+    const { fetchMock } = openFetch()
+    const stop = start(fetchMock)
+    await vi.advanceTimersByTimeAsync(LIVE_REFRESH_INTERVAL_MS * 10)
+    expect(fetchMock).not.toHaveBeenCalled()
+
+    fakeDocument.show("visible")
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    stop()
+  })
+
+  it("does not plan another poll when a poll ends after the tab was hidden", async () => {
+    const fakeDocument = stubDocument()
+    const { fetchMock, answer } = openFetch()
+    const stop = start(fetchMock)
+    await vi.advanceTimersByTimeAsync(LIVE_REFRESH_INTERVAL_MS)
+    fakeDocument.show("hidden")
+    await answer(body)
+
+    await vi.advanceTimersByTimeAsync(LIVE_REFRESH_INTERVAL_MS * 10)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    stop()
+  })
+
+  it("never has two polls going when the tab is hidden and shown during a poll", async () => {
+    const fakeDocument = stubDocument()
+    const { fetchMock, answer } = openFetch()
+    const stop = start(fetchMock)
+    await vi.advanceTimersByTimeAsync(LIVE_REFRESH_INTERVAL_MS)
+    for (let round = 0; round < 3; round += 1) {
+      fakeDocument.show("hidden")
+      fakeDocument.show("visible")
+    }
+    await vi.advanceTimersByTimeAsync(LIVE_REFRESH_INTERVAL_MS * 2)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    // That poll may hold old data, so one more follows at once. After that: every 5 seconds.
+    await answer(body)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    await answer(body)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(LIVE_REFRESH_INTERVAL_MS)
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+    stop()
+  })
+
+  it.each([
+    ["the page is closed", (stop: () => void) => stop()],
+    ["the session has expired", () => {}],
+  ])("does not start again after %s", async (_case, close) => {
+    const fakeDocument = stubDocument()
+    const removeListener = vi.spyOn(fakeDocument, "removeEventListener")
+    const { fetchMock, answer } = openFetch()
+    const onStateChange = vi.fn()
+    const stop = start(fetchMock, onStateChange)
+    await vi.advanceTimersByTimeAsync(LIVE_REFRESH_INTERVAL_MS)
+    close(stop)
+    await answer({ error: "Log in first." }, 401)
+
+    fakeDocument.show("hidden")
+    fakeDocument.show("visible")
+    await vi.advanceTimersByTimeAsync(LIVE_REFRESH_INTERVAL_MS * 2)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(removeListener).toHaveBeenCalledWith(
+      "visibilitychange",
+      expect.any(Function)
+    )
   })
 })

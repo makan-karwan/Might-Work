@@ -17,6 +17,8 @@ import type {
 
 export const LIVE_REFRESH_INTERVAL_MS = 5_000
 export const MAX_LIVE_LOG_ENTRIES = 20
+// How many times a page loads a list at most when the list keeps changing while it is loading.
+export const MAX_LIST_LOADS = 3
 
 const HTTP_UNAUTHORIZED = 401
 const HTTP_FORBIDDEN = 403
@@ -256,11 +258,97 @@ export async function pollMyTripsOnce(
   }
 }
 
+// What to do after a poll: wait for the interval, poll again at once, or stop for good.
+type NextPoll = "wait" | "now" | "stop"
+
+type PollChainOptions<Outcome> = {
+  intervalMs: number
+  startNow: boolean
+  poll: () => Promise<Outcome>
+  onOutcome: (outcome: Outcome) => NextPoll
+}
+
+// False where there is no document (the server and the node tests).
+function isTabHidden(): boolean {
+  return (
+    typeof document !== "undefined" && document.visibilityState === "hidden"
+  )
+}
+
+// Polls every `intervalMs`, one poll at a time. Pauses while the tab is hidden and polls right away
+// when it becomes visible again. Returns a cleanup function to stop it.
+function startPollChain<Outcome>({
+  intervalMs,
+  startNow,
+  poll,
+  onOutcome,
+}: PollChainOptions<Outcome>): () => void {
+  let active = true
+  let polling = false
+  // Set when the tab becomes visible during a poll: that poll may have read its data long ago.
+  let pollAgain = false
+  let timer: ReturnType<typeof setTimeout> | undefined
+
+  // Plans the next poll, but not in a hidden tab: there handleVisibilityChange starts it.
+  function scheduleNext(delayMs: number) {
+    if (isTabHidden()) return
+    timer = setTimeout(() => {
+      void tick()
+    }, delayMs)
+  }
+
+  async function tick() {
+    polling = true
+    pollAgain = false
+    const outcome = await poll()
+    polling = false
+    if (!active) return
+
+    const next = onOutcome(outcome)
+    if (next === "stop") {
+      stop()
+      return
+    }
+    scheduleNext(next === "now" || pollAgain ? 0 : intervalMs)
+  }
+
+  function handleVisibilityChange() {
+    clearTimeout(timer)
+    if (isTabHidden()) return
+    if (polling) {
+      pollAgain = true
+      return
+    }
+    void tick()
+  }
+
+  function stop() {
+    active = false
+    clearTimeout(timer)
+    if (typeof document !== "undefined") {
+      document.removeEventListener("visibilitychange", handleVisibilityChange)
+    }
+  }
+
+  if (typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", handleVisibilityChange)
+  }
+  if (startNow) {
+    void tick()
+  } else {
+    scheduleNext(intervalMs)
+  }
+
+  return stop
+}
+
 export type TripPollerOptions = {
   tripId: string
   initialCursor?: number
   intervalMs?: number
   fetchImpl?: typeof fetch
+  // How many of the member's own changes the page has shown so far.
+  localChangeCount?: () => number
   onChanges: (changes: TripChanges) => void
   onStateChange?: (state: LiveConnectionState) => void
 }
@@ -271,65 +359,55 @@ export function startTripChangesPoller({
   initialCursor,
   intervalMs = LIVE_REFRESH_INTERVAL_MS,
   fetchImpl = fetch,
+  localChangeCount = () => 0,
   onChanges,
   onStateChange,
 }: TripPollerOptions): () => void {
-  let active = true
   let cursor = initialCursor
   // What the last response said was handled (undefined before the first one that has it); sent
   // back so those entries are not reported again and the server knows how far back to look.
   let seen: number[] | undefined
   let since: number | undefined
-  let timer: ReturnType<typeof setTimeout> | undefined
+  let localChangesAtStart = 0
 
-  function scheduleNext() {
-    timer = setTimeout(() => {
-      void tick()
-    }, intervalMs)
+  function poll() {
+    localChangesAtStart = localChangeCount()
+    return pollTripChangesOnce(tripId, cursor, fetchImpl, seen, since)
   }
 
-  async function tick() {
-    const hadCursor = cursor !== undefined
-    const outcome = await pollTripChangesOnce(
-      tripId,
-      cursor,
-      fetchImpl,
-      seen,
-      since
-    )
-    if (!active) return
-
+  function handleOutcome(outcome: TripPollOutcome): NextPoll {
     if (outcome.kind === "stopped") {
-      active = false
       onStateChange?.({ status: "stopped", message: outcome.message })
-      return
+      return "stop"
     }
 
     if (outcome.kind === "retry") {
       onStateChange?.({ status: "reconnecting", message: outcome.message })
-      scheduleNext()
-      return
+      return "wait"
     }
+
+    onStateChange?.({ status: "live" })
+    const hadCursor = cursor !== undefined
+    // The member changed something after this poll started, so its lists may have been read before
+    // that change was saved and would undo it on the page (issue #119). Keep the cursor, `seen` and
+    // `since` as they were: the next poll then reports everything in this response again.
+    if (hadCursor && localChangeCount() !== localChangesAtStart) return "now"
 
     cursor = outcome.cursor
     seen = seenIdsOf(outcome.changes)
     since = readAtOf(outcome.changes)
-    onStateChange?.({ status: "live" })
     if (hadCursor) onChanges(outcome.changes)
-    scheduleNext()
+    return "wait"
   }
 
-  // Acquire the starting cursor right away when SSR did not supply one; otherwise wait 5 seconds.
-  if (cursor === undefined) {
-    void tick()
-  } else {
-    scheduleNext()
-  }
-
-  return () => {
-    active = false
-    clearTimeout(timer)
-  }
+  return startPollChain({
+    intervalMs,
+    // Acquire the starting cursor right away when SSR did not supply one; otherwise wait 5 seconds.
+    // Also in a hidden tab, because changes made before the starting cursor are never reported.
+    startNow: initialCursor === undefined,
+    poll,
+    onOutcome: handleOutcome,
+  })
 }
 
 export type MyTripsPollerOptions = {
@@ -346,40 +424,26 @@ export function startMyTripsPoller({
   onSnapshot,
   onStateChange,
 }: MyTripsPollerOptions): () => void {
-  let active = true
-  let timer: ReturnType<typeof setTimeout> | undefined
-
-  function scheduleNext() {
-    timer = setTimeout(() => {
-      void tick()
-    }, intervalMs)
-  }
-
-  async function tick() {
-    const outcome = await pollMyTripsOnce(fetchImpl)
-    if (!active) return
-
+  function handleOutcome(outcome: MyTripsPollOutcome): NextPoll {
     if (outcome.kind === "stopped") {
-      active = false
       onStateChange?.({ status: "stopped", message: outcome.message })
-      return
+      return "stop"
     }
 
     if (outcome.kind === "retry") {
       onStateChange?.({ status: "reconnecting", message: outcome.message })
-      scheduleNext()
-      return
+      return "wait"
     }
 
     onStateChange?.({ status: "live" })
     onSnapshot(outcome.data)
-    scheduleNext()
+    return "wait"
   }
 
-  scheduleNext()
-
-  return () => {
-    active = false
-    clearTimeout(timer)
-  }
+  return startPollChain({
+    intervalMs,
+    startNow: false,
+    poll: () => pollMyTripsOnce(fetchImpl),
+    onOutcome: handleOutcome,
+  })
 }
