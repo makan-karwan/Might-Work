@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest"
 
-import { computeBalances, DELETED_ACCOUNT, settleUp } from "./balances"
+import {
+  computeBalances,
+  DELETED_ACCOUNT,
+  membersWhoHadJoined,
+  settleUp,
+  sharingMembers,
+} from "./balances"
 
 const members = (...ids: string[]) => ids.map((id) => ({ id }))
 const sum = (values: { balance: number }[]) =>
@@ -239,6 +245,24 @@ describe("computeBalances", () => {
       { userId: "a", balance: 0 },
       { userId: "b", balance: 0 },
     ])
+  })
+})
+
+describe("sharingMembers", () => {
+  const early = { id: "a", name: "A", joinedAt: "2026-12-01T10:00:00Z" }
+  const late = { id: "b", name: "B", joinedAt: "2026-12-01T10:00:00.75+00:00" }
+  const later = { id: "c", name: "C", joinedAt: "2026-12-04T10:00:00+00:00" }
+  // As text this sorts before the time A joined, but it is half a second later.
+  const expense = { createdAt: "2026-12-01T10:00:00.5+00:00" }
+
+  it("returns the members who had joined when the expense was recorded", () => {
+    expect(membersWhoHadJoined(expense, [early, late, later])).toEqual([early])
+    expect(sharingMembers(expense, [early, late, later])).toEqual([early])
+  })
+
+  it("returns everyone when none of the current members had joined yet", () => {
+    expect(membersWhoHadJoined(expense, [late, later])).toEqual([])
+    expect(sharingMembers(expense, [late, later])).toEqual([late, later])
   })
 })
 

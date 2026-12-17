@@ -21,6 +21,7 @@ const ENTRY: ChangeLogEntry = {
   action: "item_added",
   summary: "added Museum",
   itemId: null,
+  itemTitle: "Museum",
   userName: "Sara",
   createdAt: "2026-12-15T14:30:00Z",
 }

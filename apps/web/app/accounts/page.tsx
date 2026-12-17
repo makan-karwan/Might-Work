@@ -24,6 +24,7 @@ import {
 import { Alert, AlertDescription } from "@workspace/ui/components/alert"
 
 const LINK_ERROR = "This link is invalid or has expired."
+const MIN_PASSWORD_LENGTH = 8
 
 // useSearchParams needs a Suspense boundary so the rest of the page can still be prerendered.
 export default function AccountsPage() {
@@ -161,9 +162,15 @@ function AccountsForm() {
                 placeholder="Enter your password"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
-                minLength={isLogin ? undefined : 6}
+                minLength={isLogin ? undefined : MIN_PASSWORD_LENGTH}
+                aria-describedby={isLogin ? undefined : "password-hint"}
                 required
               />
+              {!isLogin && (
+                <p id="password-hint" className="text-sm text-muted-foreground">
+                  At least {MIN_PASSWORD_LENGTH} characters.
+                </p>
+              )}
             </div>
 
             {error && (

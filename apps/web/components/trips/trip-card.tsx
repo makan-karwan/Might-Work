@@ -8,6 +8,7 @@ import {
   DESTINATION_FONT,
   DestinationCover,
 } from "@/components/destination-cover"
+import { photoCredit } from "@/components/photo-credit"
 import { TripStatusBadge } from "@/components/trip-status-badge"
 import { formatDateRange, tripLengthInDays } from "@/lib/dates"
 import { tripPath } from "@/lib/paths"
@@ -31,9 +32,10 @@ export function TripCard({ trip }: { trip: TripSummary }) {
         <DestinationCover
           city={trip.city}
           imageUrl={trip.imageUrl}
+          attribution={photoCredit(trip.imageCredit, "mt-2")}
           sizes="(min-width: 1024px) 24rem, (min-width: 640px) 50vw, 100vw"
           muted={trip.status === "completed"}
-          className="h-32 px-(--card-spacing) py-4"
+          className="min-h-32 px-(--card-spacing) py-4"
         >
           <p className={cn(DESTINATION_FONT, "truncate text-4xl leading-none")}>
             {trip.city}
