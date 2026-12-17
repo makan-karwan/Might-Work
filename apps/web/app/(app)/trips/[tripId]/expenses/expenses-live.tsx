@@ -46,18 +46,19 @@ export function ExpensesLive({ tripId, initialData, initialCursor }: Props) {
   const currentBalances = balances.filter((entry) => !entry.former)
   const formerBalances = balances.filter((entry) => entry.former)
 
-  const { connectionState, recentLog, clearRecentLog } = useTripLiveUpdates({
-    tripId,
-    initialCursor,
-    onChanges: (changes) => {
-      if (changes.expenses) {
-        setExpenses(changes.expenses)
-      }
-      if (changes.members) {
-        setMembers(sortMembersForDisplay(changes.members))
-      }
-    },
-  })
+  const { connectionState, recentLog, clearRecentLog, applyLocalChange } =
+    useTripLiveUpdates({
+      tripId,
+      initialCursor,
+      onChanges: (changes) => {
+        if (changes.expenses) {
+          setExpenses(changes.expenses)
+        }
+        if (changes.members) {
+          setMembers(sortMembersForDisplay(changes.members))
+        }
+      },
+    })
 
   return (
     <div className="space-y-6">
@@ -89,7 +90,9 @@ export function ExpensesLive({ tripId, initialData, initialCursor }: Props) {
                 tripId={tripId}
                 members={members}
                 onExpenseRecorded={(saved) =>
-                  setExpenses((current) => upsertExpenseInList(current, saved))
+                  applyLocalChange(expenses, setExpenses, (current) =>
+                    upsertExpenseInList(current, saved)
+                  )
                 }
               />
             ) : (

@@ -2,7 +2,7 @@
 
 // Live-updating trip overview body: syncs members, invitations, items and status every 5 seconds.
 
-import { useState } from "react"
+import { useRef, useState } from "react"
 import Link from "next/link"
 import { CircleAlertIcon } from "lucide-react"
 
@@ -19,11 +19,10 @@ import { LiveActivityBar } from "@/components/trip/live-activity-bar"
 import { TripHeader } from "@/components/trip/trip-header"
 import { useTripLiveUpdates } from "@/hooks/use-trip-live-updates"
 import { listTripInvitations, type TripInvitation } from "@/lib/invitations"
-import type { ItineraryItem } from "@/lib/itinerary"
+import { listItems, type ItineraryItem } from "@/lib/itinerary"
 import { applyLiveTripChanges, deriveLiveTripStatus } from "@/lib/live-updates"
 import { itineraryPath } from "@/lib/paths"
 import type { Result } from "@/lib/result"
-import { safeCall } from "@/lib/safe-call"
 import type { TripChanges } from "@/lib/trip-changes"
 import type { TripDetails } from "@/lib/trips"
 
@@ -52,12 +51,15 @@ export function TripOverviewLive({
   const [itemsError, setItemsError] = useState<string | null>(
     initialItemsResult.ok ? null : initialItemsResult.error
   )
+  const isReloadingItems = useRef(false)
 
   // Merges incremental 5-second poll payloads into local trip, invitation and item state.
   function handleChanges(changes: TripChanges) {
     if (changes.items) {
       setItems(changes.items)
       setItemsError(null)
+    } else if (itemsError) {
+      void reloadItems()
     }
     if (changes.invitations) {
       setInvitations({ ok: true, data: changes.invitations })
@@ -68,16 +70,38 @@ export function TripOverviewLive({
     }
   }
 
-  const { connectionState, recentLog, clearRecentLog } = useTripLiveUpdates({
+  const {
+    connectionState,
+    recentLog,
+    clearRecentLog,
+    applyLocalChange,
+    loadLatest,
+  } = useTripLiveUpdates({
     tripId: trip.id,
     initialCursor,
     onChanges: handleChanges,
   })
 
+  // Loads the items again after they could not be loaded. Polls only bring items that changed, so
+  // every poll without them tries this once more, until it works.
+  async function reloadItems() {
+    if (isReloadingItems.current) return
+    isReloadingItems.current = true
+    const result = await loadLatest(() => listItems(trip.id), "items")
+    isReloadingItems.current = false
+    if (!result.ok) return
+
+    setItems(result.data)
+    setItemsError(null)
+  }
+
   // Reloads pending invitations and updates the trip status badge after sending an invite.
   function handleInvited() {
     void (async () => {
-      const result = await safeCall(() => listTripInvitations(trip.id))
+      const result = await loadLatest(
+        () => listTripInvitations(trip.id),
+        "invitations"
+      )
       if (!result.ok) return
 
       setInvitations(result)
@@ -120,7 +144,9 @@ export function TripOverviewLive({
             trip={trip}
             initialItems={items}
             items={items}
-            onItemsChange={setItems}
+            onItemsChange={(change) =>
+              applyLocalChange(items, setItems, change)
+            }
             toolbarActions={
               <InviteMembersDialog
                 trip={trip}
