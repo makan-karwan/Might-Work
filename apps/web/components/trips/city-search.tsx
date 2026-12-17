@@ -165,11 +165,12 @@ export function CitySearch({
                     data-checked={value?.id === city.id}
                     onSelect={() => pick(city)}
                   >
-                    <CityPhoto city={city} className="size-10 shrink-0" />
-                    <span>{city.city}</span>
-                    <span className="text-muted-foreground group-data-[selected=true]/command-item:text-foreground">
-                      {cityLocation(city)}
-                    </span>
+                    <CityPhoto city={city}>
+                      {city.city}{" "}
+                      <span className="text-muted-foreground group-data-[selected=true]/command-item:text-foreground">
+                        {cityLocation(city)}
+                      </span>
+                    </CityPhoto>
                   </CommandItem>
                 ))}
               </CommandGroup>
