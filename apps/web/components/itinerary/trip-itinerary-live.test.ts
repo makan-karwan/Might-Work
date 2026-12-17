@@ -103,14 +103,15 @@ const BOB: TripInvitation = {
 
 // A poll response with everything up to `cursor`; a trip change always has a log entry.
 function changesAt(cursor: number, lists: object) {
-  const entry: ChangeLogEntry = {
+  // Only the fields this test needs, so it still compiles when ChangeLogEntry gets a new one.
+  const entry = {
     id: cursor,
     action: "item_edited",
     summary: `did something (${cursor})`,
     itemId: null,
     userName: "Alice",
     createdAt: "2026-12-02T10:00:00Z",
-  }
+  } as ChangeLogEntry
   return { cursor, seen: [cursor], readAt: cursor, log: [entry], ...lists }
 }
 
