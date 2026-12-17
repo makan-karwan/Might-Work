@@ -1,6 +1,12 @@
 "use client"
 
-import { Suspense, useState, type FormEvent } from "react"
+import {
+  Suspense,
+  useRef,
+  useState,
+  useTransition,
+  type FormEvent,
+} from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { logIn, register } from "@/lib/accounts"
 import { safeNextPath } from "@/lib/paths"
@@ -15,10 +21,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@workspace/ui/components/card"
-import {
-  Alert,
-  AlertDescription,
-} from "@workspace/ui/components/alert"
+import { Alert, AlertDescription } from "@workspace/ui/components/alert"
 
 const LINK_ERROR = "This link is invalid or has expired."
 
@@ -46,51 +49,46 @@ function AccountsForm() {
   )
   const [message, setMessage] = useState("")
   const [isSubmitting, setIsSubmitting] = useState(false)
+  // Pending until the next page has loaded, so the form stays disabled while we leave.
+  const [isNavigating, startNavigation] = useTransition()
+  // A ref, not state: a second submit in the same frame would still read the old state.
+  const submitting = useRef(false)
+  const isBusy = isSubmitting || isNavigating
 
+  // Keep one form active until authentication finishes or the redirect takes over.
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (submitting.current || isNavigating) return
+    submitting.current = true
 
     setError("")
     setMessage("")
     setIsSubmitting(true)
 
-    // Keep the button disabled while we leave the page, so a second click can't submit again.
-    let isLeaving = false
-
     try {
-      if (isLogin) {
-        const result = await logIn({ email, password })
-
-        if (!result.ok) {
-          setError(result.error)
-          return
-        }
-
-        isLeaving = true
-        router.push(nextPath)
-        return
-      }
-
-      const result = await register({ name, email, password, next: nextPath })
+      const result = isLogin
+        ? await logIn({ email, password })
+        : await register({ name, email, password, next: nextPath })
 
       if (!result.ok) {
         setError(result.error)
         return
       }
 
-      if (result.data.needsConfirmation) {
+      if (result.data?.needsConfirmation) {
         setMessage(
           "Registration successful! Please check your email to confirm your account."
         )
         return
       }
 
-      isLeaving = true
-      router.push(nextPath)
+      // If the next page sends the person back here, the form becomes usable again.
+      startNavigation(() => router.push(nextPath))
     } catch {
       setError("Something went wrong. Please try again.")
     } finally {
-      if (!isLeaving) setIsSubmitting(false)
+      submitting.current = false
+      setIsSubmitting(false)
     }
   }
 
@@ -170,29 +168,20 @@ function AccountsForm() {
               </Alert>
             )}
 
-            <Button
-              type="submit"
-              className="w-full"
-              disabled={isSubmitting}
-            >
-              {isSubmitting
-                ? "Please wait..."
-                : isLogin
-                  ? "Log In"
-                  : "Register"}
+            <Button type="submit" className="w-full" disabled={isBusy}>
+              {isBusy ? "Please wait..." : isLogin ? "Log In" : "Register"}
             </Button>
           </form>
 
           <p className="mt-6 text-center text-sm text-muted-foreground">
-            {isLogin
-              ? "Don't have an account?"
-              : "Already have an account?"}
+            {isLogin ? "Don't have an account?" : "Already have an account?"}
 
             <Button
               type="button"
               variant="link"
               className="ml-1"
               onClick={toggleForm}
+              disabled={isBusy}
             >
               {isLogin ? "Sign Up" : "Log In"}
             </Button>
