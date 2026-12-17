@@ -45,9 +45,12 @@ function AccountsForm() {
   const [name, setName] = useState("")
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
-  const [error, setError] = useState(() =>
-    searchParams.get("error") === "link" ? LINK_ERROR : ""
+  // Autofill can edit both fields on load, before the link warning has been read.
+  const [showLinkError, setShowLinkError] = useState(
+    () => searchParams.get("error") === "link"
   )
+  const [formError, setFormError] = useState("")
+  const error = showLinkError ? LINK_ERROR : formError
   const [message, setMessage] = useState("")
   const [isSubmitting, setIsSubmitting] = useState(false)
   // Pending until the next page has loaded, so the form stays disabled while we leave.
@@ -62,7 +65,8 @@ function AccountsForm() {
     if (submitting.current || isNavigating) return
     submitting.current = true
 
-    setError("")
+    setShowLinkError(false)
+    setFormError("")
     setMessage("")
     setIsSubmitting(true)
 
@@ -72,7 +76,7 @@ function AccountsForm() {
         : await register({ name, email, password, next: nextPath })
 
       if (!result.ok) {
-        setError(result.error)
+        setFormError(result.error)
         return
       }
 
@@ -86,7 +90,7 @@ function AccountsForm() {
       // If the next page sends the person back here, the form becomes usable again.
       startNavigation(() => router.push(nextPath))
     } catch {
-      setError("Something went wrong. Please try again.")
+      setFormError("Something went wrong. Please try again.")
     } finally {
       submitting.current = false
       setIsSubmitting(false)
@@ -95,7 +99,8 @@ function AccountsForm() {
 
   function toggleForm() {
     setIsLogin(!isLogin)
-    setError("")
+    setShowLinkError(false)
+    setFormError("")
     setMessage("")
     setPassword("")
   }
@@ -105,7 +110,9 @@ function AccountsForm() {
       <Card className="w-full max-w-md">
         <CardHeader>
           <CardTitle className="text-2xl">
-            {isLogin ? "Welcome Back" : "Create Account"}
+            <h1 id="accounts-title">
+              {isLogin ? "Welcome Back" : "Create Account"}
+            </h1>
           </CardTitle>
 
           <CardDescription>
@@ -116,12 +123,18 @@ function AccountsForm() {
         </CardHeader>
 
         <CardContent>
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form
+            aria-labelledby="accounts-title"
+            onSubmit={handleSubmit}
+            onChange={() => setFormError("")}
+            className="space-y-4"
+          >
             {!isLogin && (
               <div className="space-y-2">
                 <Label htmlFor="name">Full Name</Label>
                 <Input
                   id="name"
+                  autoComplete="name"
                   type="text"
                   placeholder="Enter your full name"
                   value={name}
@@ -136,6 +149,7 @@ function AccountsForm() {
               <Label htmlFor="email">Email Address</Label>
               <Input
                 id="email"
+                autoComplete="email"
                 type="email"
                 placeholder="Enter your email"
                 value={email}
@@ -148,6 +162,7 @@ function AccountsForm() {
               <Label htmlFor="password">Password</Label>
               <Input
                 id="password"
+                autoComplete={isLogin ? "current-password" : "new-password"}
                 type="password"
                 placeholder="Enter your password"
                 value={password}
