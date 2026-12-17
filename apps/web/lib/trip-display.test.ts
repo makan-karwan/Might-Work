@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
   avatarColor,
@@ -8,6 +8,8 @@ import {
   initials,
   TRIP_STATUS_LABELS,
 } from "./trip-display"
+
+afterEach(() => vi.unstubAllGlobals())
 
 describe("TRIP_STATUS_LABELS", () => {
   it("names every state of the trip", () => {
@@ -80,6 +82,7 @@ describe("initials", () => {
     ["Mohammed Wajdi Kareem", "MW"],
     ["", "?"],
     ["   ", "?"],
+    ["\u200d\u200f \ufe0f", "?"], // Only invisible characters.
   ])("turns %j into %j", (name, expected) => {
     expect(initials(name)).toBe(expected)
   })
@@ -90,9 +93,44 @@ describe("initials", () => {
     ["a flag", "🇹🇷 Ahmed", "🇹🇷A"],
     ["a skin tone", "Sara 👍🏽", "S👍🏽"],
     ["a joined emoji", "👨‍👩‍👧 👩🏾‍🚀 Team", "👨‍👩‍👧👩🏾‍🚀"],
-    ["a separate accent", "E\u0301va O\u0308zil", "E\u0301O\u0308"],
+    ["a separate accent", "E\u0301va O\u0308zil", "ÉÖ"],
+    ["a flag made of tags", "🏴󠁧󠁢󠁥󠁮󠁧󠁿 Harry", "🏴󠁧󠁢󠁥󠁮󠁧󠁿H"],
+    ["a symbol shown as an emoji", "1️⃣ ❤️‍🔥", "1️⃣❤️‍🔥"],
+    ["a Korean syllable", "\u1112\u1161\u11ab\u1100\u1173\u11af Kim", "한K"],
+    ["an Arabic letter with vowel signs", "مُّحمد علي", "مُّع"],
+    ["the Kurdish e typed as two characters", "ه\u200cژار ئارام", "ه\u200cئ"],
   ])("keeps %s whole", (_, name, expected) => {
     expect(initials(name)).toBe(expected)
+  })
+
+  // The server and the browser must agree, whichever Unicode version each of them has. "क्ष" is one
+  // character only in newer versions, and "☇" counts as a pictograph only in older ones.
+  it.each([
+    ["क्षमा Rao", "क्R"],
+    ["👩\u200d☇ Rao", "👩\u200d☇R"],
+  ])("turns %j into %j for every Unicode version", (name, expected) => {
+    expect(initials(name)).toBe(expected)
+  })
+
+  it.each([
+    ["a joiner", "\u200dSara Ahmed", "SA"],
+    ["a direction mark", "\u200fسارا \u200eAhmed", "سA"],
+    ["an accent", "\u0301Sara Ahmed", "SA"],
+    ["a joiner before an emoji", "\u200d👩🏾\u200d🚀", "👩🏾\u200d🚀"],
+  ])("skips %s at the start", (_, name, expected) => {
+    expect(initials(name)).toBe(expected)
+  })
+
+  // As in Firefox before version 125, where it is missing.
+  it("works without Intl.Segmenter", async () => {
+    vi.stubGlobal(
+      "Intl",
+      Object.create(Intl, { Segmenter: { value: undefined } })
+    )
+    vi.resetModules()
+    const tripDisplay = await import("./trip-display")
+
+    expect(tripDisplay.initials("A 🙂")).toBe("A🙂")
   })
 })
 

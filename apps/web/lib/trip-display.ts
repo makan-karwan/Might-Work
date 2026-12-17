@@ -59,20 +59,29 @@ export function avatarColor(userId: string): string {
   return AVATAR_COLORS[hash(userId) % AVATAR_COLORS.length]!
 }
 
-// Splits text into characters as people see them: an accented letter, a flag or a joined emoji is
-// one character, even when it is stored as several. The locale is fixed so that the server and the
-// browser always split the same way.
-const CHARACTERS = new Intl.Segmenter("en", { granularity: "grapheme" })
+// The first character of a word as people see it, even when it is stored as several: a flag, or any
+// other character with what belongs to it (accents, a skin tone, flag tags, joined emoji, and the
+// non-joiner in older Kurdish spelling). Accents and invisible characters before it are skipped.
+//
+// Intl.Segmenter does this too, but some browsers do not have it, and its answer depends on the
+// Unicode version, so the server and the browser could show different initials. These classes give
+// the same answer for every character both of them know. That takes \p{S} as well, because newer
+// Unicode versions count fewer symbols as Extended_Pictographic.
+//
+// Not covered: letters that only some scripts draw as one. "क्षमा" gives "क्", not "क्ष", "น้ำ" gives
+// "น้", and old Korean syllables without a character of their own give only their first letter.
+const FIRST_CHARACTER =
+  /(?:\p{Regional_Indicator}{2}|[^\p{M}\p{Cf}])(?:[\p{M}\p{Emoji_Modifier}\u200C\u{E0020}-\u{E007F}]|\u200D[\p{S}\p{Extended_Pictographic}])*/u
 
-// The first character of a word, or nothing when the word is empty.
+// The first character of a word, or nothing when the word has none that can be seen.
 function firstCharacter(word: string): string {
-  const [first] = CHARACTERS.segment(word)
-  return first?.segment ?? ""
+  return word.match(FIRST_CHARACTER)?.[0] ?? ""
 }
 
 // Up to two initials for an avatar: "Sara Ahmed" becomes "SA". "?" when there is no name.
 export function initials(name: string): string {
   const letters = name
+    .normalize("NFC") // Makes one character of a letter and its accent, or of a Korean syllable.
     .trim()
     .split(/\s+/)
     .slice(0, MAX_INITIALS)
