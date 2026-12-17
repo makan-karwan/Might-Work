@@ -50,7 +50,7 @@ export function CitySearch({
   id: string
   value: City | null
   onChange: (city: City) => void
-  // The text that found no city, or null once a search finds some again.
+  // The text of the latest search if it found no city. Null again as soon as a newer search starts.
   onNoMatch: (text: string | null) => void
   onClose: () => void
   invalid?: boolean
@@ -71,10 +71,11 @@ export function CitySearch({
     clearTimeout(timer.current)
     const searchId = ++latestSearch.current
     const trimmed = text.trim()
+    // The last answer is out of date from here on, even if this search fails or is never sent.
+    onNoMatch(null)
 
     if (!trimmed) {
       setSearch({ status: "idle" })
-      onNoMatch(null)
       return
     }
     // Older results disappear while searching, so Enter can never pick a city for older text.
@@ -96,7 +97,7 @@ export function CitySearch({
       return
     }
     setSearch({ status: "found", cities: result.data })
-    onNoMatch(result.data.length === 0 ? text : null)
+    if (result.data.length === 0) onNoMatch(text)
   }
 
   // Picks a city and closes the list.

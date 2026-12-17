@@ -83,6 +83,17 @@ describe("initials", () => {
   ])("turns %j into %j", (name, expected) => {
     expect(initials(name)).toBe(expected)
   })
+
+  // Issue #122. Each of these characters is stored as more than one UTF-16 unit.
+  it.each([
+    ["an emoji", "A 🙂", "A🙂"],
+    ["a flag", "🇹🇷 Ahmed", "🇹🇷A"],
+    ["a skin tone", "Sara 👍🏽", "S👍🏽"],
+    ["a joined emoji", "👨‍👩‍👧 👩🏾‍🚀 Team", "👨‍👩‍👧👩🏾‍🚀"],
+    ["a separate accent", "E\u0301va O\u0308zil", "E\u0301O\u0308"],
+  ])("keeps %s whole", (_, name, expected) => {
+    expect(initials(name)).toBe(expected)
+  })
 })
 
 describe("countLabel", () => {

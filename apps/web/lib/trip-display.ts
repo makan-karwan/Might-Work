@@ -59,14 +59,25 @@ export function avatarColor(userId: string): string {
   return AVATAR_COLORS[hash(userId) % AVATAR_COLORS.length]!
 }
 
+// Splits text into characters as people see them: an accented letter, a flag or a joined emoji is
+// one character, even when it is stored as several. The locale is fixed so that the server and the
+// browser always split the same way.
+const CHARACTERS = new Intl.Segmenter("en", { granularity: "grapheme" })
+
+// The first character of a word, or nothing when the word is empty.
+function firstCharacter(word: string): string {
+  const [first] = CHARACTERS.segment(word)
+  return first?.segment ?? ""
+}
+
 // Up to two initials for an avatar: "Sara Ahmed" becomes "SA". "?" when there is no name.
 export function initials(name: string): string {
   const letters = name
     .trim()
     .split(/\s+/)
-    .map((word) => Array.from(word)[0] ?? "")
-    .join("")
     .slice(0, MAX_INITIALS)
+    .map(firstCharacter)
+    .join("")
     .toUpperCase()
   return letters || "?"
 }

@@ -25,7 +25,12 @@ export function MemberAvatar({
       role={labelled ? "img" : undefined}
       {...props}
     >
-      <AvatarFallback className={cn("font-medium text-white", avatarColor(id))}>
+      <AvatarFallback
+        className={cn(
+          "font-medium whitespace-nowrap text-white",
+          avatarColor(id)
+        )}
+      >
         {initials(name)}
       </AvatarFallback>
     </Avatar>
