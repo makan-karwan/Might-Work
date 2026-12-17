@@ -48,6 +48,15 @@ export function formatAmount(amount: number): string {
   return amount.toFixed(DECIMAL_PLACES)
 }
 
+// What the group has spent together. Adds whole cents, because 0.1 + 0.2 is not 0.3 in JavaScript.
+export function totalSpent(expenses: readonly { amount: number }[]): number {
+  const cents = expenses.reduce(
+    (sum, { amount }) => sum + Math.round(amount * CENTS_PER_UNIT),
+    0
+  )
+  return cents / CENTS_PER_UNIT
+}
+
 // Each current member's share of a new expense, in the same cents allocation as the balances. A new
 // expense is recorded now, so every current member shares it. Nobody paid yet, so the line that
 // credits the payer is left out.

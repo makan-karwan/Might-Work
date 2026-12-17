@@ -7,6 +7,7 @@ import {
   formatExpenseSplitHint,
   parseExpenseAmount,
   previewShares,
+  totalSpent,
 } from "./expense-utils"
 
 describe("expense amount input", () => {
@@ -135,5 +136,16 @@ describe("who shares an expense", () => {
     expect(describeSharingRule([later, DINNER], [late])).toBe(
       `${rule} The exception: if nobody from that time is still on the trip, all current members share the expense.`
     )
+  })
+})
+
+describe("total spent", () => {
+  it("adds whole cents, so decimals do not drift", () => {
+    expect(totalSpent([{ amount: 0.1 }, { amount: 0.2 }])).toBe(0.3)
+    expect(totalSpent([{ amount: 60.1 }, { amount: 39.9 }])).toBe(100)
+  })
+
+  it("is 0 without expenses", () => {
+    expect(totalSpent([])).toBe(0)
   })
 })

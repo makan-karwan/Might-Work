@@ -18,12 +18,10 @@ import { useTripLiveUpdates } from "@/hooks/use-trip-live-updates"
 import { sortMembersForDisplay, upsertExpenseInList } from "@/lib/live-updates"
 
 import { ExpenseForm } from "./expense-form"
+import { ExpenseList } from "./expense-list"
 import { summarizeExpenses, type ExpensePageData } from "./expense-page-data"
-import {
-  describeSharingRule,
-  formatAmount,
-  formatExpenseSharers,
-} from "./expense-utils"
+import { describeSharingRule, formatAmount } from "./expense-utils"
+import { SettlementList } from "./settlement-list"
 
 type Props = {
   tripId: string
@@ -124,31 +122,12 @@ export function ExpensesLive({ tripId, initialData, initialCursor }: Props) {
                   </AlertDescription>
                 </Alert>
               )}
-              {settlements.length > 0 ? (
-                <ul className="space-y-2 text-sm">
-                  {settlements.map((payment) => (
-                    <li
-                      key={`${payment.from}-${payment.to}`}
-                      className="break-words"
-                    >
-                      {memberNames.get(payment.from)} owes{" "}
-                      {memberNames.get(payment.to)}{" "}
-                      <strong className="tabular-nums">
-                        {formatAmount(payment.amount)}
-                      </strong>
-                      .
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-sm text-muted-foreground">
-                  {hasFormerPayer
-                    ? "Current members are settled up with each other."
-                    : expenses.length === 0
-                      ? "No balances yet. Record the first expense to see who owes whom."
-                      : "Everyone is settled up."}
-                </p>
-              )}
+              <SettlementList
+                settlements={settlements}
+                members={members}
+                hasExpenses={expenses.length > 0}
+                hasFormerPayer={hasFormerPayer}
+              />
               {currentBalances.length > 0 && (
                 <dl className="divide-y border-t">
                   {currentBalances.map(({ userId, balance }) => (
@@ -219,38 +198,7 @@ export function ExpensesLive({ tripId, initialData, initialCursor }: Props) {
                   No expenses recorded yet.
                 </p>
               ) : (
-                <ul className="divide-y">
-                  {expenses.map((expense) => (
-                    <li
-                      key={expense.id}
-                      className="flex flex-wrap justify-between gap-3 py-3 first:pt-0 last:pb-0"
-                    >
-                      <div className="min-w-0 flex-1 space-y-1">
-                        <p className="font-medium break-words">
-                          {expense.description}
-                        </p>
-                        <p className="text-sm break-words text-muted-foreground">
-                          Paid by{" "}
-                          {expense.paidBy?.name ??
-                            (expense.payerId
-                              ? "Former member"
-                              : "Deleted member")}{" "}
-                          ·{" "}
-                          <time
-                            dateTime={expense.date}
-                            className="whitespace-nowrap"
-                          >
-                            {expense.date}
-                          </time>
-                        </p>
-                        <ExpenseSharers expense={expense} members={members} />
-                      </div>
-                      <p className="shrink-0 tabular-nums">
-                        {formatAmount(expense.amount)}
-                      </p>
-                    </li>
-                  ))}
-                </ul>
+                <ExpenseList expenses={expenses} members={members} />
               )}
             </CardContent>
           </Card>
@@ -258,18 +206,4 @@ export function ExpensesLive({ tripId, initialData, initialCursor }: Props) {
       </div>
     </div>
   )
-}
-
-// The line under an expense that only some of the current members share; nothing when all of them do.
-function ExpenseSharers({
-  expense,
-  members,
-}: {
-  expense: ExpensePageData["expenses"][number]
-  members: ExpensePageData["members"]
-}) {
-  const sharers = formatExpenseSharers(expense, members)
-  if (!sharers) return null
-
-  return <p className="text-sm break-words text-muted-foreground">{sharers}</p>
 }
