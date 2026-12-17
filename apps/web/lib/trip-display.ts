@@ -62,6 +62,8 @@ export function avatarColor(userId: string): string {
 // The first character of a word as people see it, even when it is stored as several: a flag, or any
 // other character with what belongs to it (accents, a skin tone, flag tags, joined emoji, and the
 // non-joiner in older Kurdish spelling). Accents and invisible characters before it are skipped.
+// Invisible are control and format characters, what Unicode says not to draw (such as the Korean
+// fillers), the empty Braille pattern (\u2800) and the place of a missing object (\uFFFC).
 //
 // Intl.Segmenter does this too, but some browsers do not have it, and its answer depends on the
 // Unicode version, so the server and the browser could show different initials. These classes give
@@ -71,7 +73,7 @@ export function avatarColor(userId: string): string {
 // Not covered: letters that only some scripts draw as one. "क्षमा" gives "क्", not "क्ष", "น้ำ" gives
 // "น้", and old Korean syllables without a character of their own give only their first letter.
 const FIRST_CHARACTER =
-  /(?:\p{Regional_Indicator}{2}|[^\p{M}\p{Cf}])(?:[\p{M}\p{Emoji_Modifier}\u200C\u{E0020}-\u{E007F}]|\u200D[\p{S}\p{Extended_Pictographic}])*/u
+  /(?:\p{Regional_Indicator}{2}|[^\p{M}\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2800\uFFFC])(?:[\p{M}\p{Emoji_Modifier}\u200C\u{E0020}-\u{E007F}]|\u200D[\p{S}\p{Extended_Pictographic}])*/u
 
 // The first character of a word, or nothing when the word has none that can be seen.
 function firstCharacter(word: string): string {
@@ -82,12 +84,12 @@ function firstCharacter(word: string): string {
 export function initials(name: string): string {
   const letters = name
     .normalize("NFC") // Makes one character of a letter and its accent, or of a Korean syllable.
-    .trim()
-    .split(/\s+/)
-    .slice(0, MAX_INITIALS)
+    .split(/\p{White_Space}+/u) // \s would also split at \uFEFF, which is invisible.
     .map(firstCharacter)
+    .map((letter) => firstCharacter(letter.toUpperCase())) // In capitals, "ß" is "SS".
+    .filter(Boolean) // Before the slice, so a word without a letter does not use up a place.
+    .slice(0, MAX_INITIALS)
     .join("")
-    .toUpperCase()
   return letters || "?"
 }
 

@@ -121,6 +121,47 @@ describe("initials", () => {
     expect(initials(name)).toBe(expected)
   })
 
+  // Right-to-left keyboards often insert a direction mark as a word of its own.
+  it.each([
+    ["between the words", "Sara \u200f Ahmed", "SA"],
+    ["before the words", "\u200f Sara Ahmed", "SA"],
+    ["as the only other word", "Sara \u200f", "S"],
+    ["more than once", "\u200e \u200f Sara \u200e \u200f Ahmed Kareem", "SA"],
+  ])("does not count a direction mark %s as a word", (_, name, expected) => {
+    expect(initials(name)).toBe(expected)
+  })
+
+  it.each([
+    ["an accent", "\u0301"],
+    ["a control character", "\u0001"],
+    ["a soft hyphen", "\u00ad"],
+    ["a zero-width space", "\u200b"],
+    ["a byte order mark", "\ufeff"],
+    ["a Korean filler", "\u3164"],
+    ["an empty Braille pattern", "\u2800"],
+    ["the place of a missing object", "\ufffc"],
+  ])("does not count %s on its own as a word", (_, word) => {
+    expect(initials(`Sara ${word} Ahmed`)).toBe("SA")
+    expect(initials(word)).toBe("?")
+  })
+
+  it.each([
+    ["splits at a no-break space", "Sara\u00a0Ahmed", "SA"],
+    ["splits at a next-line character", "Sara\u0085Ahmed", "SA"],
+    ["does not split at a byte order mark", "Sa\ufeffra Ahmed", "SA"],
+  ])("%s", (_, name, expected) => {
+    expect(initials(name)).toBe(expected)
+  })
+
+  // In capitals, "ß" is "SS" and the single character "ﬁ" is "FI".
+  it.each([
+    ["ßara Ahmed", "SA"],
+    ["ﬁona Kareem", "FK"],
+    ["\u0345Sara Ahmed", "SA"], // A Greek accent that turns into a letter in capitals.
+  ])("gives one capital for each word of %j", (name, expected) => {
+    expect(initials(name)).toBe(expected)
+  })
+
   // As in Firefox before version 125, where it is missing.
   it("works without Intl.Segmenter", async () => {
     vi.stubGlobal(
