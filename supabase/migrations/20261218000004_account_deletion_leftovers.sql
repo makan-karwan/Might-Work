@@ -82,6 +82,12 @@ begin
   set item_title = 'a former member', item_id = null
   where action = 'member_joined' and item_id = v_user_id;
 
+  -- Same for "left the trip" entries. Those are only logged once the member_left trigger exists, so
+  -- until then this matches no rows.
+  update public.change_log
+  set item_title = 'a former member', item_id = null
+  where action = 'member_left' and item_id = v_user_id;
+
   delete from public.invitations where email = any (v_emails);
 
   -- The rest follows from the foreign keys: the profile and memberships go, and trip content stays
