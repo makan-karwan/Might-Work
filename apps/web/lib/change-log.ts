@@ -27,13 +27,17 @@ export type ChangeLogEntry = {
   summary: string
   // The item, expense, invitation or member the entry is about (it may since have been deleted).
   itemId: string | null
-  // Who made the change, or null if their account has since been deleted.
+  // The name stored with the entry. For "left the trip" that is the name of the person who left, or
+  // "a former member" once their account is deleted.
+  itemTitle: string
+  // Who made the change, or null if the reader cannot see their profile: their account has since been
+  // deleted, or they left and share no other trip with the reader. entryPersonName says what to show.
   userName: string | null
   createdAt: string
 }
 
 const ENTRY_COLUMNS =
-  "id, action, summary, item_id, created_at, user:profiles(name)"
+  "id, action, summary, item_id, item_title, created_at, user:profiles(name)"
 
 // The trip's change log, newest first. Shows "Trip not found" for a trip the user is not on.
 // Pass `ids` to get only the entries with those ids.
@@ -64,6 +68,7 @@ type EntryRow = {
   action: string
   summary: string
   item_id: string | null
+  item_title: string
   created_at: string
   user: { name: string } | null
 }
@@ -74,6 +79,7 @@ function toEntry(row: EntryRow): ChangeLogEntry {
     action: row.action as ChangeLogAction,
     summary: row.summary,
     itemId: row.item_id,
+    itemTitle: row.item_title,
     userName: row.user?.name ?? null,
     createdAt: row.created_at,
   }
