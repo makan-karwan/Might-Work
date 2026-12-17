@@ -7,6 +7,7 @@ import { useState } from "react"
 import { LiveActivityBar } from "@/components/trip/live-activity-bar"
 import { useTripLiveUpdates } from "@/hooks/use-trip-live-updates"
 import type { ChangeLogEntry } from "@/lib/change-log"
+import { entryPersonName } from "@/lib/change-log-display"
 import { mergeLiveLog } from "@/lib/live-updates"
 
 // Show the same labelled time zone to everyone on the trip.
@@ -60,7 +61,7 @@ export function ActivityLive({ tripId, initialEntries }: Props) {
             >
               <p className="text-sm wrap-anywhere">
                 <strong className="font-semibold">
-                  {entry.userName ?? "Deleted user"}
+                  {entryPersonName(entry)}
                 </strong>{" "}
                 {entry.summary}
               </p>

@@ -41,6 +41,7 @@ describe("listChangeLog", () => {
           action: "item_added",
           summary: "added Museum",
           item_id: "i1",
+          item_title: "Museum",
           created_at: "2026-12-11T10:00:00Z",
           user: { name: "Bob" },
         },
@@ -49,6 +50,7 @@ describe("listChangeLog", () => {
           action: "trip_created",
           summary: "created the trip to Erbil",
           item_id: TRIP,
+          item_title: "Erbil",
           created_at: "2026-12-10T09:00:00Z",
           user: null,
         },
@@ -65,6 +67,7 @@ describe("listChangeLog", () => {
           action: "item_added",
           summary: "added Museum",
           itemId: "i1",
+          itemTitle: "Museum",
           userName: "Bob",
           createdAt: "2026-12-11T10:00:00Z",
         },
@@ -73,12 +76,17 @@ describe("listChangeLog", () => {
           action: "trip_created",
           summary: "created the trip to Erbil",
           itemId: TRIP,
+          itemTitle: "Erbil",
           userName: null,
           createdAt: "2026-12-10T09:00:00Z",
         },
       ],
     })
     expect(supabase.from).toHaveBeenLastCalledWith("change_log")
+    expect(log.calls).toContainEqual([
+      "select",
+      [expect.stringContaining("item_title")],
+    ])
     expect(log.calls).toContainEqual(["eq", ["trip_id", TRIP]])
     expect(log.calls).toContainEqual([
       "order",

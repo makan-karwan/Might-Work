@@ -3,6 +3,7 @@
 import { useRef, useState, useTransition, type FormEvent } from "react"
 import { useRouter } from "next/navigation"
 
+import { localDateToIso } from "@/lib/dates"
 import { recordExpense, type Expense } from "@/lib/expenses"
 import { Alert, AlertDescription } from "@workspace/ui/components/alert"
 import { Button } from "@workspace/ui/components/button"
@@ -28,7 +29,9 @@ export function ExpenseForm({ tripId, members, onExpenseRecorded }: Props) {
   const [amount, setAmount] = useState("")
   const [paidBy, setPaidBy] = useState("")
   const [date, setDate] = useState("")
-  const [error, setError] = useState("")
+  const [error, setError] = useState<
+    { message: string; field?: "amount" } | undefined
+  >()
   const [message, setMessage] = useState("")
 
   // Shares follow the server's member order, like the balances.
@@ -38,14 +41,21 @@ export function ExpenseForm({ tripId, members, onExpenseRecorded }: Props) {
     members.map((member) => member.id)
   )
 
+  // Server errors have no field metadata, so any edit permits a fresh attempt.
+  function clearError(field: "description" | "amount" | "paidBy" | "date") {
+    setError((current) =>
+      current?.field && current.field !== field ? current : undefined
+    )
+  }
+
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (submitting.current || isPending) return
 
-    setError("")
+    setError(undefined)
     setMessage("")
     if (!parsedAmount.ok) {
-      setError(parsedAmount.error)
+      setError({ message: parsedAmount.error, field: "amount" })
       return
     }
 
@@ -57,10 +67,10 @@ export function ExpenseForm({ tripId, members, onExpenseRecorded }: Props) {
           description,
           amount: parsedAmount.data,
           ...(paidBy && { paidBy }),
-          ...(date && { date }),
+          date: date || localDateToIso(new Date()),
         })
         if (!result.ok) {
-          setError(result.error)
+          setError({ message: result.error })
           return
         }
 
@@ -75,7 +85,7 @@ export function ExpenseForm({ tripId, members, onExpenseRecorded }: Props) {
           router.refresh()
         }
       } catch {
-        setError("Could not record the expense. Please try again.")
+        setError({ message: "Could not record the expense. Please try again." })
       } finally {
         submitting.current = false
       }
@@ -92,7 +102,10 @@ export function ExpenseForm({ tripId, members, onExpenseRecorded }: Props) {
             id="expense-description"
             name="description"
             value={description}
-            onChange={(event) => setDescription(event.target.value)}
+            onChange={(event) => {
+              setDescription(event.target.value)
+              clearError("description")
+            }}
             maxLength={MAX_DESCRIPTION_LENGTH}
             placeholder="Dinner, taxi, tickets..."
             required
@@ -106,7 +119,10 @@ export function ExpenseForm({ tripId, members, onExpenseRecorded }: Props) {
             name="amount"
             inputMode="decimal"
             value={amount}
-            onChange={(event) => setAmount(event.target.value)}
+            onChange={(event) => {
+              setAmount(event.target.value)
+              clearError("amount")
+            }}
             maxLength={MAX_AMOUNT_LENGTH}
             aria-describedby="expense-split"
             placeholder="90.00"
@@ -123,7 +139,10 @@ export function ExpenseForm({ tripId, members, onExpenseRecorded }: Props) {
             id="expense-payer"
             name="paidBy"
             value={paidBy}
-            onChange={(event) => setPaidBy(event.target.value)}
+            onChange={(event) => {
+              setPaidBy(event.target.value)
+              clearError("paidBy")
+            }}
             className="h-10 w-full min-w-0 border-b border-input bg-background text-sm outline-none focus-visible:border-ring"
           >
             <option value="">Me (default)</option>
@@ -142,7 +161,10 @@ export function ExpenseForm({ tripId, members, onExpenseRecorded }: Props) {
             name="date"
             type="date"
             value={date}
-            onChange={(event) => setDate(event.target.value)}
+            onChange={(event) => {
+              setDate(event.target.value)
+              clearError("date")
+            }}
             aria-describedby="expense-date-help"
           />
           <p id="expense-date-help" className="text-sm text-muted-foreground">
@@ -157,7 +179,7 @@ export function ExpenseForm({ tripId, members, onExpenseRecorded }: Props) {
 
       {error && (
         <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
+          <AlertDescription>{error.message}</AlertDescription>
         </Alert>
       )}
       {message && (
