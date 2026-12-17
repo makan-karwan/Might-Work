@@ -119,9 +119,7 @@ invitations (NFR-03). The database also only shows and accepts invitations for c
 but that is a second line of defence and does not help when the setting is off.
 
 On a local Supabase stack (`supabase start`), emails are not sent: open the email testing server at
-<http://127.0.0.1:54324> to find the confirmation link. The local auth server may also apply the
-`rate_limit.email_sent` limit in `config.jsonc` (2 per hour), so registering several accounts in a
-row can fail with "email rate limit exceeded": wait, or restart the local stack.
+<http://127.0.0.1:54324> to find the confirmation link.
 
 Supabase's built-in email service only delivers to the project team's addresses. To email anyone
 else, set up custom SMTP (Project Settings > Authentication > SMTP).
