@@ -20,7 +20,7 @@ export type ExpenseSummary = {
 
 export type ExpensePageData = ExpenseSummary & {
   tripTitle: string
-  members: { id: string; name: string }[]
+  members: { id: string; name: string; joinedAt: string }[]
   expenses: Expense[]
 }
 
@@ -28,14 +28,15 @@ export type ExpensePageData = ExpenseSummary & {
 // page and its live updates both call this, so former lines survive every refresh.
 export function summarizeExpenses(
   expenses: readonly Expense[],
-  members: readonly { id: string; name: string }[]
+  members: readonly { id: string; name: string; joinedAt: string }[]
 ): ExpenseSummary {
   const balances = computeBalances(
     expenses.map((expense) => ({
       amount: expense.amount,
       payerId: expense.payerId,
+      createdAt: expense.createdAt,
     })),
-    members.map((member) => member.id)
+    members.map((member) => ({ id: member.id, joinedAt: member.joinedAt }))
   )
 
   const payerNames = new Map(
