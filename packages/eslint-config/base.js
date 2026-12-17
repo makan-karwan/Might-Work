@@ -19,6 +19,12 @@ export const config = [
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,
+  {
+    // typescript-eslint treats every file as an ES module; .cjs files use module.exports and require.
+    files: ["**/*.cjs"],
+    languageOptions: { sourceType: "commonjs" },
+    rules: { "@typescript-eslint/no-require-imports": "off" },
+  },
   eslintConfigPrettier,
   {
     // A leading underscore marks a parameter that is deliberately unused.
