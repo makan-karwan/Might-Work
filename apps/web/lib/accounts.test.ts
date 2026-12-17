@@ -24,7 +24,7 @@ beforeEach(() => {
 })
 
 describe("register", () => {
-  const valid = { name: "  Alice ", email: " Alice@Example.com ", password: "secret1" }
+  const valid = { name: "  Alice ", email: " Alice@Example.com ", password: "secret12" }
 
   beforeEach(() => {
     vi.mocked(headers).mockResolvedValue(new Headers({ origin: "https://rebaz.test" }) as never)
@@ -40,7 +40,7 @@ describe("register", () => {
 
     expect(supabase.auth.signUp).toHaveBeenCalledWith({
       email: "alice@example.com",
-      password: "secret1",
+      password: "secret12",
       options: {
         data: { name: "Alice" },
         emailRedirectTo: "https://rebaz.test/api/auth/confirm?next=%2Ftrips",
@@ -292,12 +292,12 @@ describe("finishInvitedSignUp", () => {
     const profile = fakeQuery({ error: null })
     supabase.from.mockReturnValueOnce(profile)
 
-    expect(await finishInvitedSignUp({ name: " Sam ", password: "secret1" })).toEqual({
+    expect(await finishInvitedSignUp({ name: " Sam ", password: "secret12" })).toEqual({
       ok: true,
       data: null,
     })
     expect(supabase.auth.updateUser).toHaveBeenCalledWith({
-      password: "secret1",
+      password: "secret12",
       data: { name: "Sam", invited: false },
     })
     expect(supabase.from).toHaveBeenCalledWith("profiles")
@@ -306,8 +306,8 @@ describe("finishInvitedSignUp", () => {
   })
 
   it.each([
-    [{ name: "", password: "secret1" }, /name/],
-    [{ name: "x".repeat(101), password: "secret1" }, /name/],
+    [{ name: "", password: "secret12" }, /name/],
+    [{ name: "x".repeat(101), password: "secret12" }, /name/],
     [{ name: "Sam", password: "123" }, /at least 6/],
     [{ name: "Sam", password: 123456 }, /at least 6/],
     [undefined, /name/],
@@ -322,7 +322,7 @@ describe("finishInvitedSignUp", () => {
   it("asks a visitor to log in", async () => {
     supabase.auth.getUser.mockResolvedValue({ data: { user: null }, error: null })
 
-    expect(await finishInvitedSignUp({ name: "Sam", password: "secret1" })).toEqual({
+    expect(await finishInvitedSignUp({ name: "Sam", password: "secret12" })).toEqual({
       ok: false,
       error: "You need to log in first.",
     })
@@ -339,7 +339,7 @@ describe("finishInvitedSignUp", () => {
       return fakeQuery({ error: null })
     })
 
-    await finishInvitedSignUp({ name: "Sam", password: "secret1" })
+    await finishInvitedSignUp({ name: "Sam", password: "secret12" })
 
     expect(order).toEqual(["name", "password"])
   })
@@ -354,7 +354,7 @@ describe("finishInvitedSignUp", () => {
     supabase.from.mockReturnValueOnce(fakeQuery({ error: null }))
     supabase.auth.updateUser.mockResolvedValue({ error: { code, message: "raw Auth text" } })
 
-    expect(await finishInvitedSignUp({ name: "Sam", password: "secret1" })).toEqual({
+    expect(await finishInvitedSignUp({ name: "Sam", password: "secret12" })).toEqual({
       ok: false,
       error: message,
     })
@@ -363,7 +363,7 @@ describe("finishInvitedSignUp", () => {
   it("does not change the password when the name cannot be saved", async () => {
     supabase.from.mockReturnValueOnce(fakeQuery({ error: { message: "denied" } }))
 
-    expect(await finishInvitedSignUp({ name: "Sam", password: "secret1" })).toEqual({
+    expect(await finishInvitedSignUp({ name: "Sam", password: "secret12" })).toEqual({
       ok: false,
       error: "Something went wrong. Please try again.",
     })
