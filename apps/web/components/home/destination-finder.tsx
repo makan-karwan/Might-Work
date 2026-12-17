@@ -39,7 +39,7 @@ export function DestinationFinder() {
 
       {city && (
         <div className="flex flex-col border bg-card">
-          <CityPhoto city={city} className="h-56 w-full" />
+          <CityPhoto city={city} />
           <div className="flex flex-wrap items-center justify-between gap-4 p-6">
             <div>
               <h2 className="text-2xl font-semibold">{city.city}</h2>
