@@ -15,10 +15,12 @@ import {
   BedDoubleIcon,
   ClockIcon,
   CompassIcon,
+  HourglassIcon,
   PlaneIcon,
   UsersIcon,
   XIcon,
 } from "lucide-react"
+import { toast } from "sonner"
 
 import {
   Alert,
@@ -81,11 +83,29 @@ import {
   type ItemDraft,
   type TripDateBounds,
 } from "@/lib/itinerary-view"
+import { failure, type Result } from "@/lib/result"
+
+// "slow" once a save has taken SLOW_SAVE_MS.
+export type SaveState = "idle" | "saving" | "slow"
 
 // What the page has to know about the open form before it opens another one in its place.
 export type ItineraryItemFormHandle = {
-  isSaving: boolean
+  // Undefined when the form adds an item.
+  itemId: string | undefined
   hasUnsavedChanges: boolean
+  // The page calls this before it removes the form.
+  abandonSave: (options?: { isItemDeleted: boolean }) => void
+}
+
+// A save that is running. A server function cannot be aborted, so a save can outlive its form.
+type RunningSave = {
+  title: string
+  slowTimer: ReturnType<typeof setTimeout>
+  // True once addItem or updateItem was called. Before that, nothing can have been saved.
+  isSent: boolean
+  isFormGone: boolean
+  // True when the save must not go on, and the member needs no more messages about it.
+  isAbandoned: boolean
 }
 
 type Props = {
@@ -101,6 +121,7 @@ type Props = {
   onSaved: (item: ItineraryItem, mode: "add" | "edit") => void
   // The trip's latest items, loaded again before saving, so the page can show them.
   onItemsLoaded: (items: ItineraryItem[]) => void
+  onSaveStateChange?: (saveState: SaveState) => void
   onCancel: () => void
 }
 
@@ -116,9 +137,22 @@ const LOCATION_PLACEHOLDERS: Record<ItemKind, string> = {
   lodging: "Hotel name or street address (optional)",
 }
 
+// Server functions have no time limit. After this long the form can be closed, although it does not
+// know yet if the item was saved.
+const SLOW_SAVE_MS = 10_000
+
 const SAVE_FALLBACK_ERROR = "Could not save the item. Please try again."
 const ITEM_DELETED_ERROR =
   "Another member has deleted this item, so it can no longer be changed."
+
+// Says that an item was not saved when its form is no longer there to show it. The message stays until
+// the member closes it, because it can come long after they left the form.
+function showNotSaved(title: string) {
+  toast.error(`"${title}" was not saved.`, {
+    duration: Infinity,
+    closeButton: true,
+  })
+}
 
 // Renders the matching icon for each itinerary item category.
 function KindIcon({ kind }: { kind: ItemKind }) {
@@ -140,6 +174,7 @@ export function ItineraryItemForm({
   initialDraft,
   onSaved,
   onItemsLoaded,
+  onSaveStateChange,
   onCancel,
 }: Props) {
   const [draft, setDraft] = useState<ItemDraft>(initialDraft)
@@ -153,9 +188,10 @@ export function ItineraryItemForm({
   // The overlapping items the member was warned about when they last pressed save (US-13).
   const [warnedItemIds, setWarnedItemIds] = useState<string[]>([])
   const [error, setError] = useState("")
-  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [saveState, setSaveState] = useState<SaveState>("idle")
   // The draft as it is now. Code that continues after an await still has the `draft` from before it.
   const latestDraft = useRef(initialDraft)
+  const runningSave = useRef<RunningSave | null>(null)
 
   const editedItemId = mode === "edit" ? itemId : undefined
   // True from the moment a live update removes the item from the trip.
@@ -165,7 +201,7 @@ export function ItineraryItemForm({
   // Anything typed while saving would be lost when the form closes, and a deleted item cannot be
   // saved. The text fields become read-only instead of disabled, so they keep the keyboard focus and
   // their text can still be copied.
-  const isLocked = isSubmitting || isDeleted
+  const isLocked = saveState !== "idle" || isDeleted
   const shownError = isDeleted ? ITEM_DELETED_ERROR : error
   const isUnsaved = hasUnsavedChanges(opened.draft, draft)
   const overlappingItems = findOverlappingItems(
@@ -181,11 +217,38 @@ export function ItineraryItemForm({
     latestDraft.current = draft
   }, [draft])
 
-  useImperativeHandle(
-    ref,
-    () => ({ isSaving: isSubmitting, hasUnsavedChanges: isUnsaved }),
-    [isSubmitting, isUnsaved]
+  // A save that is still running when the form goes away must not wait for it any more.
+  useEffect(
+    () => () => {
+      if (!runningSave.current) return
+      clearTimeout(runningSave.current.slowTimer)
+      runningSave.current.isFormGone = true
+    },
+    []
   )
+
+  // Called when the member closes the form, opens another one in its place or deletes its item. If the
+  // item was not sent yet, it is not sent any more, and the member hears that at once, because the
+  // request before it may never end. If it was sent, its result is still shown when it arrives. An
+  // item the member deleted needs no message.
+  function abandonSave({ isItemDeleted } = { isItemDeleted: false }) {
+    const save = runningSave.current
+    if (!save || (save.isSent && !isItemDeleted)) return
+    save.isAbandoned = true
+    if (!isItemDeleted) showNotSaved(save.title)
+  }
+
+  useImperativeHandle(ref, () => ({
+    itemId: editedItemId,
+    hasUnsavedChanges: isUnsaved,
+    abandonSave,
+  }))
+
+  // The page needs the save state too: it decides what happens when another form is asked for.
+  function changeSaveState(next: SaveState) {
+    setSaveState(next)
+    onSaveStateChange?.(next)
+  }
 
   // Normalizes a valid freeform time ("9:30" or "2:15 pm") to "HH:MM" when leaving the field.
   function formatTimeOnBlur(key: "startTime" | "endTime") {
@@ -242,7 +305,26 @@ export function ItineraryItemForm({
     return false
   }
 
-  // Validates the draft locally, checks it against the latest items, then calls addItem or updateItem.
+  // Checks the input against the trip's latest items, then calls addItem or updateItem. Null when it
+  // sent nothing, because the member has to look at something in the form first or has left it.
+  async function saveItem(
+    input: ItemInput,
+    save: RunningSave
+  ): Promise<Result<ItineraryItem> | null> {
+    const latest = await listItems(tripId)
+    if (save.isAbandoned) return null
+    if (!latest.ok) return latest
+    onItemsLoaded(latest.data)
+    if (!isReadyToSave(input, latest.data)) return null
+
+    save.isSent = true
+    return editedItemId
+      ? updateItem(editedItemId, input, opened.version)
+      : addItem(tripId, input)
+  }
+
+  // Validates the draft locally, saves it, then shows the result: in the form, or on the page when the
+  // form is gone by then.
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
@@ -254,35 +336,32 @@ export function ItineraryItemForm({
 
     setError("")
     setMergedClashes(null)
-    setIsSubmitting(true)
+    changeSaveState("saving")
     // Show the times as they are saved, because leaving a time field does nothing during a save.
-    const { startTime, endTime } = checked.data
+    const { title, startTime, endTime } = checked.data
     setDraft((current) => ({ ...current, startTime, endTime }))
 
-    try {
-      const latest = await listItems(tripId)
-      if (!latest.ok) {
-        setError(latest.error)
-        return
-      }
-      onItemsLoaded(latest.data)
-      if (!isReadyToSave(checked.data, latest.data)) return
-
-      const result = editedItemId
-        ? await updateItem(editedItemId, checked.data, opened.version)
-        : await addItem(tripId, checked.data)
-
-      if (!result.ok) {
-        setError(result.error)
-        return
-      }
-
-      onSaved(result.data, mode)
-    } catch {
-      setError(SAVE_FALLBACK_ERROR)
-    } finally {
-      setIsSubmitting(false)
+    const save: RunningSave = {
+      title,
+      slowTimer: setTimeout(() => changeSaveState("slow"), SLOW_SAVE_MS),
+      isSent: false,
+      isFormGone: false,
+      isAbandoned: false,
     }
+    runningSave.current = save
+    const result = await saveItem(checked.data, save).catch(() =>
+      failure(SAVE_FALLBACK_ERROR)
+    )
+    runningSave.current = null
+    clearTimeout(save.slowTimer)
+
+    if (result?.ok) onSaved(result.data, mode)
+    if (save.isFormGone) {
+      if (!result?.ok && !save.isAbandoned) showNotSaved(title)
+      return
+    }
+    changeSaveState("idle")
+    if (result && !result.ok) setError(result.error)
   }
 
   return (
@@ -308,7 +387,7 @@ export function ItineraryItemForm({
             variant="ghost"
             size="icon-sm"
             onClick={onCancel}
-            disabled={isSubmitting}
+            disabled={saveState === "saving"}
             aria-label="Close form"
           >
             <XIcon className="size-4" />
@@ -580,6 +659,17 @@ export function ItineraryItemForm({
             </Alert>
           )}
 
+          {saveState === "slow" && !isDeleted && (
+            <Alert>
+              <HourglassIcon />
+              <AlertTitle>Saving is taking longer than usual</AlertTitle>
+              <AlertDescription>
+                You can keep waiting, or copy what you want to keep and close
+                this form. If you close it, the item may or may not be saved.
+              </AlertDescription>
+            </Alert>
+          )}
+
           {shownError && (
             <Alert variant="destructive">
               <AlertDescription>{shownError}</AlertDescription>
@@ -591,12 +681,12 @@ export function ItineraryItemForm({
               type="button"
               variant="outline"
               onClick={onCancel}
-              disabled={isSubmitting}
+              disabled={saveState === "saving"}
             >
               Cancel
             </Button>
             <Button type="submit" disabled={isLocked}>
-              {isSubmitting
+              {saveState !== "idle"
                 ? "Saving..."
                 : conflictAcknowledged
                   ? "Save anyway"

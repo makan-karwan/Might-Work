@@ -5,7 +5,15 @@
 import { act, createElement, type SetStateAction } from "react"
 import { createRoot } from "react-dom/client"
 import { toast } from "sonner"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+  type Mock,
+} from "vitest"
 
 import {
   addItem,
@@ -19,7 +27,7 @@ import type { TripDetails } from "@/lib/trips"
 
 import { ItinerarySection } from "./itinerary-section"
 
-vi.mock("sonner", () => ({ toast: { info: vi.fn() } }))
+vi.mock("sonner", () => ({ toast: { error: vi.fn(), info: vi.fn() } }))
 vi.mock("@/lib/itinerary", () => ({
   addItem: vi.fn(),
   deleteItem: vi.fn(),
@@ -81,6 +89,9 @@ const CHANGED_AT = "2026-12-02T10:00:00Z"
 const DISCARD_QUESTION = "Discard unsaved changes?"
 const DELETED_NOTICE = "Another member has deleted this item"
 const NOT_SAVED_ERROR = "Could not save the item. Please try again."
+const SLOW_SAVE_NOTICE = "Saving is taking longer than usual"
+const MAYBE_SAVED_WARNING = "may or may not be saved"
+const SLOW_SAVE_MS = 10_000
 
 let container: HTMLDivElement
 let root: ReturnType<typeof createRoot>
@@ -119,7 +130,7 @@ function renderPage(items: ItineraryItem[] = [MUSEUM, DINNER]) {
 
 // A response that only arrives when the test says so.
 function pendingRequest<T>() {
-  let resolve!: (value: T) => void
+  let resolve!: (value: T | Promise<T>) => void
   const promise = new Promise<T>((accept) => {
     resolve = accept
   })
@@ -546,4 +557,328 @@ describe("when the edited item is deleted", () => {
     expect(field("title").value).toBe("Dinner")
     expect(field("note").value).toBe("Table for six")
   })
+})
+
+// Both ways to save an item, with the request that writes it and what the page says when it worked.
+const WAYS_TO_SAVE = [
+  {
+    way: "adding",
+    open: () => press("Add item", container),
+    write: vi.mocked(addItem) as Mock<() => Promise<Result<ItineraryItem>>>,
+    saved: { ...MUSEUM, id: "bazaar", title: "Bazaar" },
+    status: 'Added "Bazaar" to the itinerary.',
+  },
+  {
+    way: "editing",
+    open: () => press("Edit", card("Museum")),
+    write: vi.mocked(updateItem) as Mock<() => Promise<Result<ItineraryItem>>>,
+    saved: { ...MUSEUM, title: "Bazaar", updatedAt: CHANGED_AT },
+    status: 'Updated "Bazaar".',
+  },
+]
+
+describe.each(WAYS_TO_SAVE)(
+  "when $way an item takes too long",
+  ({ open, write, saved, status }) => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+    })
+
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    function pass(milliseconds: number) {
+      act(() => vi.advanceTimersByTime(milliseconds))
+    }
+
+    // Saves an item while the reload before the save does not answer.
+    async function saveWithPendingReload() {
+      const reload = pendingRequest<Result<ItineraryItem[]>>()
+      vi.mocked(listItems).mockReturnValueOnce(reload.promise)
+      renderPage()
+      await open()
+      type("title", "Bazaar")
+      await pressEnterIn("title")
+      return reload
+    }
+
+    // Saves an item while the request that writes it does not answer.
+    async function saveWithPendingWrite() {
+      const request = pendingRequest<Result<ItineraryItem>>()
+      vi.mocked(listItems).mockResolvedValueOnce(success([MUSEUM, DINNER]))
+      write.mockReturnValueOnce(request.promise)
+      renderPage()
+      await open()
+      type("title", "Bazaar")
+      await pressEnterIn("title")
+      expect(write).toHaveBeenCalledOnce()
+      return request
+    }
+
+    function expectNotSavedMessage() {
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+        '"Bazaar" was not saved.',
+        expect.anything()
+      )
+    }
+
+    it("only says so after the limit, and then lets the member leave", async () => {
+      await saveWithPendingWrite()
+      pass(SLOW_SAVE_MS - 1)
+      expect(container.textContent).not.toContain(SLOW_SAVE_NOTICE)
+      expect(buttons("Close form")[0]!.disabled).toBe(true)
+      expect(buttons("Cancel")[0]!.disabled).toBe(true)
+
+      pass(1)
+      const notice = container.querySelector('form [role="alert"]')!
+      expect(notice.textContent).toContain(SLOW_SAVE_NOTICE)
+      expect(document.activeElement).toBe(field("title"))
+      // The text can be copied, but not changed or saved again: the save can still succeed.
+      expect((field("title") as HTMLInputElement).readOnly).toBe(true)
+      expect(buttons("Saving...")[0]!.disabled).toBe(true)
+      expect(buttons("Close form")[0]!.disabled).toBe(false)
+      expect(buttons("Cancel")[0]!.disabled).toBe(false)
+    })
+
+    it("says nothing when the save ends before the limit", async () => {
+      const request = await saveWithPendingWrite()
+      pass(SLOW_SAVE_MS - 1)
+      await act(async () => request.resolve(failure("No connection")))
+      expect(vi.getTimerCount()).toBe(0)
+
+      // The next save has the whole limit again.
+      vi.mocked(listItems).mockReturnValueOnce(new Promise(() => {}))
+      await pressEnterIn("title")
+      pass(SLOW_SAVE_MS - 1)
+      expect(container.textContent).not.toContain(SLOW_SAVE_NOTICE)
+      pass(1)
+      expect(container.textContent).toContain(SLOW_SAVE_NOTICE)
+    })
+
+    it("ends like any other save when it succeeds after all", async () => {
+      const request = await saveWithPendingWrite()
+      pass(SLOW_SAVE_MS)
+      await act(async () => request.resolve(success(saved)))
+
+      expect(formTitle()).toBeNull()
+      expect(container.textContent).toContain(status)
+      expect(card("Bazaar")).toBeDefined()
+      expect(toast.error).not.toHaveBeenCalled()
+    })
+
+    it("ends like any other save when it fails after all", async () => {
+      const request = await saveWithPendingWrite()
+      pass(SLOW_SAVE_MS)
+      await act(async () => request.resolve(failure("No connection")))
+
+      expect(container.textContent).not.toContain(SLOW_SAVE_NOTICE)
+      expect(container.textContent).toContain("No connection")
+      expect(field("title").value).toBe("Bazaar")
+      expect((field("title") as HTMLInputElement).readOnly).toBe(false)
+      expect(toast.error).not.toHaveBeenCalled()
+    })
+
+    it.each(["Close form", "Cancel"])(
+      "sends nothing more after %s during the reload",
+      async (button) => {
+        const reload = await saveWithPendingReload()
+        pass(SLOW_SAVE_MS)
+        await press(button)
+        expect(formTitle()).toBeNull()
+        // At once, because the reload may never answer.
+        expectNotSavedMessage()
+
+        await act(async () => reload.resolve(success([MUSEUM, DINNER])))
+        expect(write).not.toHaveBeenCalled()
+        expectNotSavedMessage()
+        expect(vi.getTimerCount()).toBe(0)
+      }
+    )
+
+    it("shows the item when the write succeeds after the form was closed", async () => {
+      const request = await saveWithPendingWrite()
+      pass(SLOW_SAVE_MS)
+      await press("Close form")
+      expect(formTitle()).toBeNull()
+      expect(card("Bazaar")).toBeUndefined()
+
+      await act(async () => request.resolve(success(saved)))
+      expect(card("Bazaar")).toBeDefined()
+      expect(container.textContent).toContain(status)
+      expect(toast.error).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ["is refused", () => Promise.resolve(failure("Item not found"))],
+      ["loses its connection", () => Promise.reject(new Error("offline"))],
+    ])(
+      "says so when the write %s after the form was closed",
+      async (_name, answer) => {
+        const request = await saveWithPendingWrite()
+        pass(SLOW_SAVE_MS)
+        await press("Close form")
+        expect(toast.error).not.toHaveBeenCalled()
+
+        await act(async () => request.resolve(answer()))
+        expectNotSavedMessage()
+      }
+    )
+
+    it("does not close the same form when it was opened again", async () => {
+      const request = await saveWithPendingWrite()
+      pass(SLOW_SAVE_MS)
+      await press("Close form")
+      await open()
+      type("title", "Castle")
+      await act(async () => request.resolve(success(saved)))
+
+      expect(field("title").value).toBe("Castle")
+      expect((field("title") as HTMLInputElement).readOnly).toBe(false)
+      expect(container.textContent).toContain(status)
+    })
+
+    it("asks before another form replaces it, and can go on waiting", async () => {
+      const request = await saveWithPendingWrite()
+      pass(SLOW_SAVE_MS)
+      await press("Edit", card("Dinner"))
+      expect(dialogText()).toContain(DISCARD_QUESTION)
+      // Not that the changes will be lost, because they can still be saved.
+      expect(dialogText()).toContain(MAYBE_SAVED_WARNING)
+      expect(toast.info).not.toHaveBeenCalled()
+
+      await press("Keep editing")
+      expect(container.textContent).toContain(SLOW_SAVE_NOTICE)
+      expect(field("title").value).toBe("Bazaar")
+      await act(async () => request.resolve(success(saved)))
+      expect(formTitle()).toBeNull()
+      expect(container.textContent).toContain(status)
+    })
+
+    it("sends nothing more when another form replaces it during the reload", async () => {
+      const reload = await saveWithPendingReload()
+      pass(SLOW_SAVE_MS)
+      await press("Edit", card("Dinner"))
+      await press("Discard changes")
+      expect(field("title").value).toBe("Dinner")
+      expectNotSavedMessage()
+
+      await act(async () => reload.resolve(success([MUSEUM, DINNER])))
+      expect(write).not.toHaveBeenCalled()
+      expectNotSavedMessage()
+    })
+
+    it("leaves the form that replaced it alone when the write ends", async () => {
+      const request = await saveWithPendingWrite()
+      pass(SLOW_SAVE_MS)
+      await press("Edit", card("Dinner"))
+      await press("Discard changes")
+      type("note", "Table for six")
+      await act(async () => request.resolve(success(saved)))
+
+      expect(field("title").value).toBe("Dinner")
+      expect(field("note").value).toBe("Table for six")
+      expect((field("note") as HTMLTextAreaElement).readOnly).toBe(false)
+      expect(card("Bazaar")).toBeDefined()
+      expect(container.textContent).toContain(status)
+    })
+
+    it("stops asking when the save succeeds during the question", async () => {
+      const request = await saveWithPendingWrite()
+      pass(SLOW_SAVE_MS)
+      await press("Edit", card("Dinner"))
+      await act(async () => request.resolve(success(saved)))
+
+      expect(dialogText()).toBe("")
+      expect(formTitle()).toBeNull()
+      expect(container.textContent).toContain(status)
+      // The question does not come back with the next form.
+      await press("Edit", card("Dinner"))
+      expect(dialogText()).toBe("")
+      expect(field("title").value).toBe("Dinner")
+    })
+
+    it("goes on asking when the save fails during the question", async () => {
+      const request = await saveWithPendingWrite()
+      pass(SLOW_SAVE_MS)
+      await press("Edit", card("Dinner"))
+      await act(async () => request.resolve(failure("No connection")))
+
+      expect(dialogText()).toContain(DISCARD_QUESTION)
+      expect(dialogText()).toContain("They will be lost")
+      expect(dialogText()).not.toContain(MAYBE_SAVED_WARNING)
+      await press("Keep editing")
+      expect(container.textContent).toContain("No connection")
+      expect(field("title").value).toBe("Bazaar")
+    })
+
+    it("still saves the item when the member leaves the page", async () => {
+      const reload = await saveWithPendingReload()
+      const request = pendingRequest<Result<ItineraryItem>>()
+      write.mockReturnValueOnce(request.promise)
+      act(() => root.render(null))
+      expect(vi.getTimerCount()).toBe(0)
+      await act(async () => reload.resolve(success([MUSEUM, DINNER])))
+      expect(write).toHaveBeenCalledOnce()
+      expect(toast.error).not.toHaveBeenCalled()
+
+      await act(async () => request.resolve(failure("No connection")))
+      expectNotSavedMessage()
+    })
+  }
+)
+
+describe("when the edited item is deleted during its save", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it("by another member, only says that, and lets the member leave after the limit", async () => {
+    vi.mocked(listItems).mockReturnValueOnce(new Promise(() => {}))
+    renderPage()
+    await press("Edit", card("Museum"))
+    type("note", "Bring student cards")
+    await pressEnterIn("note")
+    act(() => showItems([DINNER]))
+    act(() => vi.advanceTimersByTime(SLOW_SAVE_MS))
+
+    expect(container.textContent).toContain(DELETED_NOTICE)
+    expect(container.textContent).not.toContain(SLOW_SAVE_NOTICE)
+    await press("Close form")
+    expect(formTitle()).toBeNull()
+    expect(toast.error).toHaveBeenCalledOnce()
+  })
+
+  it.each(["reload", "write"])(
+    "by the member, says nothing about the save when only the %s was running",
+    async (running) => {
+      const reload = pendingRequest<Result<ItineraryItem[]>>()
+      const write = pendingRequest<Result<ItineraryItem>>()
+      vi.mocked(listItems).mockReturnValueOnce(reload.promise)
+      vi.mocked(updateItem).mockReturnValueOnce(write.promise)
+      vi.mocked(deleteItem).mockResolvedValueOnce(success(null))
+      renderPage()
+      await press("Edit", card("Museum"))
+      type("note", "Bring student cards")
+      await pressEnterIn("note")
+      if (running === "write") {
+        await act(async () => reload.resolve(success([MUSEUM, DINNER])))
+      }
+      await press("Delete", card("Museum"))
+      await press("Delete item")
+      expect(formTitle()).toBeNull()
+
+      await act(async () => {
+        reload.resolve(success([MUSEUM, DINNER]))
+        write.resolve(failure("Item not found"))
+      })
+      expect(updateItem).toHaveBeenCalledTimes(running === "write" ? 1 : 0)
+      expect(toast.error).not.toHaveBeenCalled()
+      expect(container.textContent).toContain('Deleted "Museum"')
+    }
+  )
 })

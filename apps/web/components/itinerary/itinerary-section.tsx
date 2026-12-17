@@ -45,6 +45,7 @@ import { ItineraryItemCard } from "@/components/itinerary/itinerary-item-card"
 import {
   ItineraryItemForm,
   type ItineraryItemFormHandle,
+  type SaveState,
 } from "@/components/itinerary/itinerary-item-form"
 import type { ItemKind, ItineraryItem } from "@/lib/itinerary"
 import {
@@ -71,15 +72,20 @@ type Props = {
   toolbarActions?: ReactNode
 }
 
-type ActiveForm =
-  | { mode: "add"; draft: ItemDraft; formKey: string }
-  | {
-      mode: "edit"
-      itemId: string
-      itemVersion: string
-      draft: ItemDraft
-      formKey: string
-    }
+// What a form opens with.
+type FormContent =
+  | { mode: "add"; draft: ItemDraft }
+  | { mode: "edit"; itemId: string; itemVersion: string; draft: ItemDraft }
+
+type ActiveForm = FormContent & {
+  // Different every time a form opens, also for the same item, so a save that ends late never closes
+  // a form that was opened after it.
+  formKey: number
+  saveState: SaveState
+  // The form the member asked for, waiting until they agree to lose the changes in this one. It is
+  // kept here so the question ends when this form closes, for example because it was saved after all.
+  requested?: FormContent
+}
 
 type KindFilter = "all" | ItemKind
 
@@ -102,22 +108,21 @@ const COMPACT_DOT_STYLES: Record<ItemKind, string> = {
 }
 
 // A form that edits the item as it is now (US-10).
-function createEditForm(item: ItineraryItem): ActiveForm {
+function createEditForm(item: ItineraryItem): FormContent {
   return {
     mode: "edit",
     itemId: item.id,
     itemVersion: item.updatedAt,
     draft: draftFromItem(item),
-    formKey: `edit-${item.id}-${item.updatedAt}`,
   }
 }
 
 // The form as it has to open now, because a live update can change its item after the member asked
 // for it. Null when the item is gone.
 function refreshForm(
-  form: ActiveForm,
+  form: FormContent,
   items: readonly ItineraryItem[]
-): ActiveForm | null {
+): FormContent | null {
   if (form.mode === "add") return form
   const item = items.find(({ id }) => id === form.itemId)
   return item ? createEditForm(item) : null
@@ -355,11 +360,11 @@ export function ItinerarySection({
   const [kindFilter, setKindFilter] = useState<KindFilter>("all")
   const [collapsedDates, setCollapsedDates] = useState<string[]>([])
   const [activeForm, setActiveForm] = useState<ActiveForm | null>(null)
-  // A form the member asked for, waiting until they agree to lose the changes in the open one.
-  const [requestedForm, setRequestedForm] = useState<ActiveForm | null>(null)
   const [statusMessage, setStatusMessage] = useState("")
   const formPanelRef = useRef<HTMLDivElement>(null)
   const openFormRef = useRef<ItineraryItemFormHandle>(null)
+  // How many forms were opened so far, which gives each of them its own key.
+  const openedForms = useRef(0)
 
   const tripBounds = { startDate: trip.startDate, endDate: trip.endDate }
   const allDays = groupItemsByDay(trip.startDate, trip.endDate, items)
@@ -406,17 +411,35 @@ export function ItinerarySection({
   }
 
   // Shows a form on its trip day, in place of any other form.
-  function showForm(form: ActiveForm) {
+  function showForm(form: FormContent) {
+    openFormRef.current?.abandonSave()
+    openedForms.current += 1
     setStatusMessage("")
     expandDay(form.draft.date)
-    setActiveForm(form)
+    setActiveForm({
+      ...form,
+      formKey: openedForms.current,
+      saveState: "idle",
+    })
     focusFormPanel()
   }
 
+  // Closes the open form without asking (X and Cancel), also while a slow save is running.
+  function closeForm() {
+    openFormRef.current?.abandonSave()
+    setActiveForm(null)
+  }
+
+  // Opens the question about the form the member asked for, or closes it again.
+  function setRequestedForm(requested: FormContent | undefined) {
+    setActiveForm((current) => current && { ...current, requested })
+  }
+
   // Shows a form, but never loses what is in the open one unseen: a save in progress has to finish
-  // first, so its error can still be shown, and unsaved changes are only discarded after asking.
-  function requestForm(form: ActiveForm) {
-    if (openFormRef.current?.isSaving) {
+  // first, so its error can still be shown, and unsaved changes are only discarded after asking. A
+  // save that takes too long may never finish, so from then on the member is asked too.
+  function requestForm(form: FormContent) {
+    if (activeForm?.saveState === "saving") {
       toast.info(STILL_SAVING_MESSAGE)
       return
     }
@@ -435,9 +458,9 @@ export function ItinerarySection({
   // Discards the open form's changes for the form the member asked for. When that form cannot open
   // any more, nothing is discarded.
   function discardChanges() {
-    if (!requestedForm) return
-    setRequestedForm(null)
-    const form = refreshForm(requestedForm, items)
+    if (!activeForm?.requested) return
+    setRequestedForm(undefined)
+    const form = refreshForm(activeForm.requested, items)
     if (!form) {
       toast.info(REQUESTED_ITEM_DELETED_MESSAGE)
       return
@@ -447,11 +470,7 @@ export function ItinerarySection({
 
   // Opens the form to add a new item, pre-filling the chosen trip day.
   function openAddForm(date: string) {
-    requestForm({
-      mode: "add",
-      draft: createEmptyDraft(date),
-      formKey: `add-${date}-${Date.now()}`,
-    })
+    requestForm({ mode: "add", draft: createEmptyDraft(date) })
   }
 
   // Opens the form pre-populated with an existing item for editing (US-10).
@@ -460,11 +479,11 @@ export function ItinerarySection({
   }
 
   // Applies an added or updated item to the list, reveals its day, and closes the form it was saved
-  // from. Another form can be open by then: deleting the item while it is being saved closes its form.
+  // from. Another form can be open by then: the member can close a form while a slow save is running.
   function handleSaved(
     saved: ItineraryItem,
     mode: "add" | "edit",
-    formKey: string
+    formKey: number
   ) {
     setItems((current) => upsertItemInList(current, saved))
     expandDay(saved.date)
@@ -479,6 +498,10 @@ export function ItinerarySection({
   // Removes a deleted item and closes the edit form if that item is open. Another form can be open by
   // then: a live update can remove the item's card before the answer to the delete arrives.
   function handleDeleted(deleted: ItineraryItem) {
+    const openForm = openFormRef.current
+    if (openForm?.itemId === deleted.id) {
+      openForm.abandonSave({ isItemDeleted: true })
+    }
     setItems((current) => removeItemFromList(current, deleted.id))
     setActiveForm((current) =>
       isEditFormOf(current, deleted.id) ? null : current
@@ -594,19 +617,27 @@ export function ItinerarySection({
               handleSaved(item, mode, activeForm.formKey)
             }
             onItemsLoaded={setItems}
-            onCancel={() => setActiveForm(null)}
+            onSaveStateChange={(saveState) =>
+              setActiveForm((current) =>
+                current?.formKey === activeForm.formKey
+                  ? { ...current, saveState }
+                  : current
+              )
+            }
+            onCancel={closeForm}
           />
         )}
       </div>
 
       <AlertDialog
-        open={requestedForm !== null}
+        open={activeForm?.requested !== undefined}
         onOpenChange={(open) => {
-          if (!open) setRequestedForm(null)
+          if (!open) setRequestedForm(undefined)
         }}
       >
         <AlertDialogContent
-          // Either answer leaves a form open, so continue there instead of at the top of the page.
+          // Continue at the open form instead of at the top of the page, or at the message above it
+          // when the question closed because the item was saved after all.
           onCloseAutoFocus={(event) => {
             event.preventDefault()
             formPanelRef.current?.focus({ preventScroll: true })
@@ -616,8 +647,9 @@ export function ItinerarySection({
           <AlertDialogHeader>
             <AlertDialogTitle>Discard unsaved changes?</AlertDialogTitle>
             <AlertDialogDescription>
-              The form you have open has changes that are not saved. They will
-              be lost if you open another one.
+              {activeForm?.saveState === "slow"
+                ? "Your item is still being saved, but it is taking longer than usual. If you open another form, the item may or may not be saved, and you can no longer copy what you typed."
+                : "The form you have open has changes that are not saved. They will be lost if you open another one."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
