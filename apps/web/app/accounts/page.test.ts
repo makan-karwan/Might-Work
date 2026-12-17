@@ -10,6 +10,7 @@ import AccountsPage from "./page"
 const push = vi.fn()
 const params = new URLSearchParams()
 const WRONG_PASSWORD = "Wrong email or password."
+const LINK_ERROR = "This link is invalid or has expired."
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push }),
@@ -28,6 +29,7 @@ beforeEach(() => {
   navigation = pendingRequest<void>()
   push.mockReturnValue(navigation.promise)
   params.delete("next")
+  params.delete("error")
   container = document.createElement("div")
   document.body.append(container)
   root = createRoot(container)
@@ -90,6 +92,50 @@ async function submit(password = "example-password") {
 }
 
 describe("Accounts page", () => {
+  it("keeps the link error through autofill and subsequent edits", () => {
+    params.set("error", "link")
+    renderPage()
+    expect(container.textContent).toContain(LINK_ERROR)
+    // Autofill can dispatch input events without focusing either field.
+    act(() => {
+      fill("email", "saved@example.com")
+      fill("password", "saved-password")
+    })
+    expect(container.textContent).toContain(LINK_ERROR)
+    act(() => {
+      container.querySelector<HTMLInputElement>("#email")!.focus()
+      fill("email", "edited@example.com")
+    })
+    expect(container.textContent).toContain(LINK_ERROR)
+    expect(logIn).not.toHaveBeenCalled()
+  })
+
+  it("dismisses the link error on submit and clears a new login error on edit", async () => {
+    params.set("error", "link")
+    const login = pendingRequest<Result>()
+    vi.mocked(logIn).mockReturnValueOnce(login.promise)
+    renderPage()
+    expect(container.textContent).toContain(LINK_ERROR)
+    await submit()
+    expect(logIn).toHaveBeenCalledOnce()
+    expect(container.textContent).not.toContain(LINK_ERROR)
+    await act(async () => login.resolve(failure(WRONG_PASSWORD)))
+    expect(container.textContent).toContain(WRONG_PASSWORD)
+    act(() => fill("password", "corrected-password"))
+    expect(container.textContent).not.toContain(WRONG_PASSWORD)
+    expect(container.textContent).not.toContain(LINK_ERROR)
+  })
+
+  it("dismisses the link error when switching forms and keeps it dismissed", () => {
+    params.set("error", "link")
+    renderPage()
+    expect(container.textContent).toContain(LINK_ERROR)
+    switchForm()
+    expect(container.textContent).not.toContain(LINK_ERROR)
+    switchForm()
+    expect(container.textContent).not.toContain(LINK_ERROR)
+  })
+
   it.each([
     ["Welcome Back", "current-password"],
     ["Create Account", "new-password"],
