@@ -138,9 +138,32 @@ export async function finishInvitedSignUp(input: { name: string; password: strin
   } = await supabase.auth.getUser()
   if (!user) return failure(NOT_LOGGED_IN)
 
-  const { error } = await supabase.auth.updateUser({ password, data: { name, invited: false } })
-  if (error) return failure(error.message)
-
+  // The name goes first and the password second, because the password step also sets
+  // `invited: false`, which is what ends the setup (see getCurrentUser). If the name fails, nothing
+  // has changed. If the password fails, only the name was saved and the person is still asked to
+  // finish, so they can submit the form again. The other order could leave a new password and no
+  // name, with no way back to this form.
   const { error: profileError } = await supabase.from("profiles").update({ name }).eq("id", user.id)
-  return profileError ? failure(profileError.message) : success(null)
+  if (profileError) return unexpectedError(profileError)
+
+  const { error } = await supabase.auth.updateUser({ password, data: { name, invited: false } })
+  if (error) return explainPasswordError(error)
+
+  return success(null)
+}
+
+// Auth messages that tell the person what to fix are replaced by our own wording. Others are
+// logged and shown as a general message.
+function explainPasswordError(error: { code?: string; message: string }): Result {
+  switch (error.code) {
+    case "weak_password":
+      return failure("Choose a stronger password.")
+    case "same_password":
+      return failure("Choose a different password from your current one.")
+    case "session_expired":
+    case "session_not_found":
+      return failure(NOT_LOGGED_IN)
+    default:
+      return unexpectedError(error)
+  }
 }

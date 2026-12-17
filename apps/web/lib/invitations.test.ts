@@ -115,6 +115,18 @@ describe("inviteToTrip", () => {
       { code: "23505", message: "This person is already a member of the trip" },
       "This person is already a member of the trip.",
     ],
+    [
+      { code: "23505", message: "This person has already been invited" },
+      "This person has already been invited.",
+    ],
+    [
+      {
+        code: "23505",
+        message: 'duplicate key value violates unique constraint "invitations_trip_id_email_key"',
+      },
+      "This person has already been invited.",
+    ],
+    [{ code: "22023", message: "invalid parameter value" }, "Something went wrong. Please try again."],
     [{ code: "XX000", message: "boom" }, "Something went wrong. Please try again."],
   ])("explains database error %#", async (error, message) => {
     supabase.rpc.mockResolvedValue({ data: null, error })

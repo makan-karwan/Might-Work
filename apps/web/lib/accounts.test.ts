@@ -311,21 +311,45 @@ describe("finishInvitedSignUp", () => {
     })
   })
 
-  it("reports an error saving the password", async () => {
-    supabase.auth.updateUser.mockResolvedValue({ error: { message: "weak password" } })
+  it("saves the name before the password", async () => {
+    const order: string[] = []
+    supabase.auth.updateUser.mockImplementation(async () => {
+      order.push("password")
+      return { error: null }
+    })
+    supabase.from.mockImplementationOnce(() => {
+      order.push("name")
+      return fakeQuery({ error: null })
+    })
+
+    await finishInvitedSignUp({ name: "Sam", password: "secret1" })
+
+    expect(order).toEqual(["name", "password"])
+  })
+
+  it.each([
+    ["weak_password", "Choose a stronger password."],
+    ["same_password", "Choose a different password from your current one."],
+    ["session_expired", "You need to log in first."],
+    ["session_not_found", "You need to log in first."],
+    ["unexpected_failure", "Something went wrong. Please try again."],
+  ])("explains the Auth error %s saving the password", async (code, message) => {
+    supabase.from.mockReturnValueOnce(fakeQuery({ error: null }))
+    supabase.auth.updateUser.mockResolvedValue({ error: { code, message: "raw Auth text" } })
 
     expect(await finishInvitedSignUp({ name: "Sam", password: "secret1" })).toEqual({
       ok: false,
-      error: "weak password",
+      error: message,
     })
   })
 
-  it("reports an error saving the name", async () => {
+  it("does not change the password when the name cannot be saved", async () => {
     supabase.from.mockReturnValueOnce(fakeQuery({ error: { message: "denied" } }))
 
     expect(await finishInvitedSignUp({ name: "Sam", password: "secret1" })).toEqual({
       ok: false,
-      error: "denied",
+      error: "Something went wrong. Please try again.",
     })
+    expect(supabase.auth.updateUser).not.toHaveBeenCalled()
   })
 })

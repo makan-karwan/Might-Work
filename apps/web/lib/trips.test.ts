@@ -282,7 +282,7 @@ describe("deleteTrip", () => {
       { code: "PGRST202", message: "Could not find the function" },
       "This action requires pushing the latest database migration to Supabase.",
     ],
-    [{ code: "XX000", message: "boom" }, "boom"],
+    [{ code: "XX000", message: "boom" }, "Something went wrong. Please try again."],
   ])("explains database error %#", async (error, message) => {
     supabase.rpc.mockResolvedValue({ data: null, error })
 
@@ -314,7 +314,7 @@ describe("leaveTrip", () => {
       { code: "PGRST202", message: "Could not find the function" },
       "This action requires pushing the latest database migration to Supabase.",
     ],
-    [{ code: "XX000", message: "boom" }, "boom"],
+    [{ code: "XX000", message: "boom" }, "Something went wrong. Please try again."],
   ])("explains database error %#", async (error, message) => {
     supabase.rpc.mockResolvedValue({ data: null, error })
 
