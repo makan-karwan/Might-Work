@@ -2,7 +2,7 @@
 begin;
 \ir _setup.psql
 
-select plan(32);
+select plan(36);
 
 -- Sending invitations
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000a', 'alice@example.com');
@@ -166,6 +166,29 @@ select results_eq(
   $$ select count(*)::int from public.trip_members where user_id = '00000000-0000-0000-0000-00000000000c' $$,
   array[1],
   'Accepting twice does not add the member twice'
+);
+
+-- Carol leaves the trip; the accepted invitation no longer lets her back in.
+select lives_ok(
+  $$ select public.leave_trip('10000000-0000-0000-0000-000000000001') $$,
+  'A member can leave the trip'
+);
+select throws_ok(
+  $$ select public.accept_invitation('20000000-0000-0000-0000-000000000001') $$,
+  'P0002', 'Invitation not found',
+  'An accepted invitation cannot be used to rejoin after leaving'
+);
+-- Checked as Alice: Carol can no longer see the trip's members, so an empty result as Carol proves nothing.
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000a', 'alice@example.com');
+select is_empty(
+  $$ select * from public.trip_members where user_id = '00000000-0000-0000-0000-00000000000c' $$,
+  'Someone who left stays out of the trip'
+);
+select results_eq(
+  $$ select count(*)::int from public.change_log where action = 'member_joined'
+       and user_id = '00000000-0000-0000-0000-00000000000c' $$,
+  array[1],
+  'No second "joined the trip" entry is logged'
 );
 
 -- Withdrawing
