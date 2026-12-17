@@ -100,8 +100,8 @@ describe("register", () => {
     [{ ...valid, name: "x".repeat(101) }, /name/],
     [{ ...valid, email: "not-an-email" }, /valid email/],
     [{ ...valid, email: 42 }, /valid email/],
-    [{ ...valid, password: "12345" }, /at least 6/],
-    [{ ...valid, password: undefined }, /at least 6/],
+    [{ ...valid, password: "1234567" }, /at least 8/],
+    [{ ...valid, password: undefined }, /at least 8/],
     [null, /name/],
   ])("rejects invalid input %#", async (input, message) => {
     const result = await register(input as never)
@@ -210,7 +210,7 @@ describe("logIn", () => {
 describe("logOut", () => {
   it("signs out", async () => {
     expect(await logOut()).toEqual({ ok: true, data: null })
-    expect(supabase.auth.signOut).toHaveBeenCalled()
+    expect(supabase.auth.signOut).toHaveBeenCalledWith({ scope: "local" })
   })
 
   it("reports a sign-out error", async () => {
@@ -308,8 +308,8 @@ describe("finishInvitedSignUp", () => {
   it.each([
     [{ name: "", password: "secret12" }, /name/],
     [{ name: "x".repeat(101), password: "secret12" }, /name/],
-    [{ name: "Sam", password: "123" }, /at least 6/],
-    [{ name: "Sam", password: 123456 }, /at least 6/],
+    [{ name: "Sam", password: "123" }, /at least 8/],
+    [{ name: "Sam", password: 12345678 }, /at least 8/],
     [undefined, /name/],
   ])("rejects invalid input %#", async (input, message) => {
     expect(await finishInvitedSignUp(input as never)).toEqual({
