@@ -74,11 +74,11 @@ describe("listChangeLog", () => {
     expect(log.calls).toContainEqual(["order", ["created_at", { ascending: false }]])
   })
 
-  it("returns only entries newer than afterId", async () => {
+  it("returns only the entries with the given ids", async () => {
     const log = memberThen({ data: [] })
 
-    expect(await listChangeLog(TRIP, 41)).toEqual({ ok: true, data: [] })
-    expect(log.calls).toContainEqual(["gt", ["id", 41]])
+    expect(await listChangeLog(TRIP, [41, 43])).toEqual({ ok: true, data: [] })
+    expect(log.calls).toContainEqual(["in", ["id", [41, 43]]])
   })
 
   it("says Trip not found for a trip the user is not on", async () => {

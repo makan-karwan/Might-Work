@@ -35,17 +35,17 @@ export type ChangeLogEntry = {
 const ENTRY_COLUMNS = "id, action, summary, item_id, created_at, user:profiles(name)"
 
 // The trip's change log, newest first. Shows "Trip not found" for a trip the user is not on.
-// Pass `afterId` to get only the entries newer than the entry with that id.
+// Pass `ids` to get only the entries with those ids.
 export async function listChangeLog(
   tripId: string,
-  afterId?: number
+  ids?: readonly number[]
 ): Promise<Result<ChangeLogEntry[]>> {
   const supabase = await createClient()
   const access = await requireTripMember(supabase, tripId)
   if (!access.ok) return access
 
   let query = supabase.from("change_log").select(ENTRY_COLUMNS).eq("trip_id", access.data.tripId)
-  if (afterId !== undefined) query = query.gt("id", afterId)
+  if (ids !== undefined) query = query.in("id", [...ids])
 
   const { data, error } = await query
     .order("created_at", { ascending: false })
