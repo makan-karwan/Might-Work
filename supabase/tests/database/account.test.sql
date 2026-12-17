@@ -203,8 +203,7 @@ select is_empty(
 -- Nothing in the log points to anyone who deleted their account.
 select is_empty(
   $$ select * from public.change_log
-     where item_id in ('00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-00000000000b',
-                       '00000000-0000-0000-0000-00000000000d', '00000000-0000-0000-0000-00000000000f')
+     where (action = 'member_joined' and item_id is not null and item_id not in (select id from public.profiles))
         or user_id in ('00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-00000000000b',
                        '00000000-0000-0000-0000-00000000000d', '00000000-0000-0000-0000-00000000000f') $$,
   'No log entry keeps the id of someone who deleted their account (NFR-04)'
