@@ -1,5 +1,6 @@
 // The app's page addresses in one place (issue #20), so links and redirects always agree.
 
+export const HOME_PATH = "/"
 export const LOGIN_PATH = "/accounts"
 export const CONFIRM_EMAIL_PATH = "/api/auth/confirm"
 export const MY_TRIPS_PATH = "/trips"
