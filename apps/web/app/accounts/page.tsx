@@ -47,8 +47,10 @@ function AccountsForm() {
   const [message, setMessage] = useState("")
   const [isSubmitting, setIsSubmitting] = useState(false)
 
+  // Keep one form active until authentication finishes or the redirect takes over.
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (isSubmitting) return
 
     setError("")
     setMessage("")
@@ -58,35 +60,24 @@ function AccountsForm() {
     let isLeaving = false
 
     try {
-      if (isLogin) {
-        const result = await logIn({ email, password })
-
-        if (!result.ok) {
-          setError(result.error)
-          return
-        }
-
-        isLeaving = true
-        router.push(nextPath)
-        return
-      }
-
-      const result = await register({ name, email, password, next: nextPath })
+      const result = isLogin
+        ? await logIn({ email, password })
+        : await register({ name, email, password, next: nextPath })
 
       if (!result.ok) {
         setError(result.error)
         return
       }
 
-      if (result.data.needsConfirmation) {
+      if (result.data?.needsConfirmation) {
         setMessage(
           "Registration successful! Please check your email to confirm your account."
         )
         return
       }
 
-      isLeaving = true
       router.push(nextPath)
+      isLeaving = true
     } catch {
       setError("Something went wrong. Please try again.")
     } finally {
@@ -193,6 +184,7 @@ function AccountsForm() {
               variant="link"
               className="ml-1"
               onClick={toggleForm}
+              disabled={isSubmitting}
             >
               {isLogin ? "Sign Up" : "Log In"}
             </Button>
