@@ -23,7 +23,6 @@ import { formatTripDateRange, listTripDates } from "@/lib/itinerary-view"
 import { applyLiveTripChanges, deriveLiveTripStatus } from "@/lib/live-updates"
 import { itineraryExportPath } from "@/lib/paths"
 import type { Result } from "@/lib/result"
-import { safeCall } from "@/lib/safe-call"
 import type { TripChanges } from "@/lib/trip-changes"
 import { countLabel, TRIP_STATUS_LABELS } from "@/lib/trip-display"
 import type { TripDetails } from "@/lib/trips"
@@ -63,7 +62,13 @@ export function TripItineraryLive({
     }
   }
 
-  const { connectionState, recentLog, clearRecentLog } = useTripLiveUpdates({
+  const {
+    connectionState,
+    recentLog,
+    clearRecentLog,
+    applyLocalChange,
+    loadLatest,
+  } = useTripLiveUpdates({
     tripId: trip.id,
     initialCursor,
     onChanges: handleChanges,
@@ -72,7 +77,7 @@ export function TripItineraryLive({
   // Reloads pending invitations and updates the trip status badge after sending an invite.
   function handleInvited() {
     void (async () => {
-      const result = await safeCall(() => listTripInvitations(trip.id))
+      const result = await loadLatest(() => listTripInvitations(trip.id))
       if (!result.ok) return
 
       setInvitations(result)
@@ -141,7 +146,7 @@ export function TripItineraryLive({
         trip={trip}
         initialItems={items}
         items={items}
-        onItemsChange={setItems}
+        onItemsChange={(change) => applyLocalChange(items, setItems, change)}
         toolbarActions={
           <>
             {/* US-19: one click opens the printable itinerary and its "Save as PDF" dialog. */}
