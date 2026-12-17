@@ -17,7 +17,7 @@ select bag_eq(
   array['accept_invitation', 'check_item_date', 'create_trip', 'delete_account', 'delete_trip',
         'handle_new_user', 'health_check', 'invite_to_trip', 'is_trip_member', 'is_trip_organizer',
         'leave_trip', 'log_trip_change', 'my_invitations', 'search_cities', 'set_expense_created_at',
-        'set_updated_at', 'shares_trip_with'],
+        'set_updated_at', 'shares_trip_with', 'is_email_confirmed'],
   'The public schema has exactly the expected functions'
 );
 

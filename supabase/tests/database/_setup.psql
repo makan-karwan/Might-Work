@@ -39,14 +39,14 @@ $$;
 
 grant execute on function pg_temp.act_as(uuid, text), pg_temp.act_as_admin() to anon, authenticated;
 
--- Users. Their profiles are created by the sign-up trigger.
+-- Users, with confirmed email addresses. Their profiles are created by the sign-up trigger.
 --   Alice organizes the test trip, Bob is a member, Carol is invited but has not accepted yet,
 --   Eve is not connected to the trip at all.
-insert into auth.users (id, email, raw_user_meta_data, aud, role) values
-  ('00000000-0000-0000-0000-00000000000a', 'alice@example.com', '{"name": "Alice"}', 'authenticated', 'authenticated'),
-  ('00000000-0000-0000-0000-00000000000b', 'bob@example.com', '{"name": "Bob"}', 'authenticated', 'authenticated'),
-  ('00000000-0000-0000-0000-00000000000c', 'carol@example.com', '{"name": "Carol"}', 'authenticated', 'authenticated'),
-  ('00000000-0000-0000-0000-00000000000e', 'eve@example.com', '{"name": "Eve"}', 'authenticated', 'authenticated');
+insert into auth.users (id, email, raw_user_meta_data, aud, role, email_confirmed_at) values
+  ('00000000-0000-0000-0000-00000000000a', 'alice@example.com', '{"name": "Alice"}', 'authenticated', 'authenticated', now()),
+  ('00000000-0000-0000-0000-00000000000b', 'bob@example.com', '{"name": "Bob"}', 'authenticated', 'authenticated', now()),
+  ('00000000-0000-0000-0000-00000000000c', 'carol@example.com', '{"name": "Carol"}', 'authenticated', 'authenticated', now()),
+  ('00000000-0000-0000-0000-00000000000e', 'eve@example.com', '{"name": "Eve"}', 'authenticated', 'authenticated', now());
 
 insert into public.destinations (city, country) values ('Test City', 'Testland');
 
