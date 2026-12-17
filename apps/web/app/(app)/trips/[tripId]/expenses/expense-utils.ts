@@ -1,4 +1,8 @@
-import { computeBalances } from "@/lib/balances"
+import {
+  computeBalances,
+  membersWhoHadJoined,
+  sharingMembers,
+} from "@/lib/balances"
 import { failure, success, type Result } from "@/lib/result"
 import { countLabel } from "@/lib/trip-display"
 
@@ -7,6 +11,16 @@ const DECIMAL_PLACES = 2
 const MAX_AMOUNT_CENTS = 9_999_999_999
 const AMOUNT_PATTERN = /^(\d+)(?:[.,](\d{1,2}))?$/
 const AMOUNT_RANGE_ERROR = "Enter an amount more than 0, up to 99999999.99."
+// The page only shows the date someone chose for an expense, but what counts is when it was recorded.
+// Someone who leaves and rejoins gets a new join time.
+const SHARING_RULE =
+  "Each expense is shared equally between the current members who were on the trip when it was recorded, whatever date it shows. Anyone who joined or rejoined later owes nothing for it."
+const SHARING_EXCEPTION =
+  "The exception: if nobody from that time is still on the trip, all current members share the expense."
+const NAME_LIST = new Intl.ListFormat("en-GB", { type: "conjunction" })
+
+type RecordedExpense = { createdAt: string }
+type JoinedMember = { id: string; name: string; joinedAt: string }
 
 // Parse whole cents before converting to the existing backend's numeric input.
 export function parseExpenseAmount(value: string): Result<number> {
@@ -69,4 +83,30 @@ export function formatExpenseSplitHint(
     return `${formatAmount(smallestShare)} per member.`
   }
   return `${formatAmount(smallestShare)}–${formatAmount(largestShare)} per member. Extra cents follow member order.`
+}
+
+// The text at the top of the page: who shares an expense. The exception is only explained when the
+// trip has such an expense, so it does not puzzle everyone else.
+export function describeSharingRule(
+  expenses: readonly RecordedExpense[],
+  members: readonly JoinedMember[]
+): string {
+  const hasException =
+    members.length > 0 &&
+    expenses.some(
+      (expense) => membersWhoHadJoined(expense, members).length === 0
+    )
+  return hasException ? `${SHARING_RULE} ${SHARING_EXCEPTION}` : SHARING_RULE
+}
+
+// Names the members who share an expense, or null when every current member does. All of them are
+// named, so someone who joined later can see that they are not one of them.
+export function formatExpenseSharers(
+  expense: RecordedExpense,
+  members: readonly JoinedMember[]
+): string | null {
+  const sharing = sharingMembers(expense, members)
+  if (sharing.length === members.length) return null
+
+  return `Shared only by ${NAME_LIST.format(sharing.map((member) => member.name))}`
 }
