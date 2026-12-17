@@ -134,13 +134,30 @@ describe("register", () => {
     })
   })
 
-  it("passes on other sign-up errors", async () => {
+  it.each([
+    ["weak_password", "Choose a stronger password."],
+    ["over_email_send_rate_limit", "Too many attempts. Please wait a moment and try again."],
+    ["over_request_rate_limit", "Too many attempts. Please wait a moment and try again."],
+    ["signup_disabled", "Something went wrong. Please try again."],
+  ])("explains the sign-up error %s without showing the Auth text", async (code, message) => {
     supabase.auth.signUp.mockResolvedValue({
       data: { user: null, session: null },
-      error: { code: "weak_password", message: "Password is too weak" },
+      error: { code, message: "raw Auth text" },
     })
 
-    expect(await register(valid)).toEqual({ ok: false, error: "Password is too weak" })
+    expect(await register(valid)).toEqual({ ok: false, error: message })
+  })
+
+  it("shows a general message for a sign-up error without a code", async () => {
+    supabase.auth.signUp.mockResolvedValue({
+      data: { user: null, session: null },
+      error: { message: "fetch failed" },
+    })
+
+    expect(await register(valid)).toEqual({
+      ok: false,
+      error: "Something went wrong. Please try again.",
+    })
   })
 })
 

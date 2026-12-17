@@ -58,4 +58,15 @@ describe("GET /api/health", () => {
     expect(await response.json()).toEqual({ status: "error", database: "unavailable" })
     expect(log).toHaveBeenCalledWith("Health check failed:", failureToCreate)
   })
+
+  it("reports 503 when something that is not an Error is thrown", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {})
+    vi.mocked(createClient).mockRejectedValue("boom")
+
+    const response = await GET()
+
+    expect(response.status).toBe(503)
+    expect(await response.json()).toEqual({ status: "error", database: "unavailable" })
+    expect(log).toHaveBeenCalledWith("Health check failed:", "boom")
+  })
 })
