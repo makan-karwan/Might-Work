@@ -80,6 +80,7 @@ const HOTEL: ItineraryItem = {
 const CHANGED_AT = "2026-12-02T10:00:00Z"
 const DISCARD_QUESTION = "Discard unsaved changes?"
 const DELETED_NOTICE = "Another member has deleted this item"
+const NOT_SAVED_ERROR = "Could not save the item. Please try again."
 
 let container: HTMLDivElement
 let root: ReturnType<typeof createRoot>
@@ -374,6 +375,46 @@ describe("opening another form", () => {
     expect(dialogText()).toBe("")
     expect(field("note").value).toBe("Half a note")
   })
+
+  it("keeps the open form when the other item was deleted during the question", async () => {
+    renderPage()
+    await press("Edit", card("Museum"))
+    type("note", "Half a note")
+    await press("Edit", card("Dinner"))
+    act(() => showItems([MUSEUM]))
+    await press("Discard changes")
+
+    expect(dialogText()).toBe("")
+    expect(formTitle()).toBe("Edit itinerary item")
+    expect(field("title").value).toBe("Museum")
+    expect(field("note").value).toBe("Half a note")
+    expect(toast.info).toHaveBeenCalledExactlyOnceWith(
+      "The item you wanted to edit has been deleted. Your unsaved changes are still here."
+    )
+  })
+
+  it("opens the latest version of an item that was changed during the question", async () => {
+    const changed = { ...DINNER, note: "Table for six", updatedAt: CHANGED_AT }
+    vi.mocked(listItems).mockResolvedValueOnce(success([MUSEUM, changed]))
+    vi.mocked(updateItem).mockResolvedValueOnce(success(changed))
+    renderPage()
+    await press("Edit", card("Museum"))
+    type("note", "Half a note")
+    await press("Edit", card("Dinner"))
+    act(() => showItems([MUSEUM, changed]))
+    await press("Discard changes")
+
+    expect(field("title").value).toBe("Dinner")
+    expect(field("note").value).toBe("Table for six")
+    // So the first save is not held up by a change that was there before the form opened.
+    await pressEnterIn("title")
+    expect(updateItem).toHaveBeenCalledExactlyOnceWith(
+      DINNER.id,
+      expect.objectContaining({ note: "Table for six" }),
+      CHANGED_AT
+    )
+    expect(toast.info).not.toHaveBeenCalled()
+  })
 })
 
 describe("when the edited item is deleted", () => {
@@ -425,6 +466,55 @@ describe("when the edited item is deleted", () => {
     expect(field("note").readOnly).toBe(false)
     expect(document.activeElement).toBe(field("note"))
     expect(buttons("Save changes")[0]!.disabled).toBe(false)
+  })
+
+  it("only says so while the item is gone, also when saving found out first", async () => {
+    vi.mocked(listItems)
+      .mockResolvedValueOnce(success([DINNER]))
+      .mockResolvedValueOnce(success([MUSEUM, DINNER]))
+    vi.mocked(updateItem).mockResolvedValueOnce(success(MUSEUM))
+    renderPage()
+    await press("Edit", card("Museum"))
+    type("note", "Bring student cards")
+    await pressEnterIn("note")
+
+    // The item comes back with a live update, is gone in the next one, and comes back again.
+    for (let update = 0; update < 2; update += 1) {
+      act(() => showItems([DINNER]))
+      expect(formTitle()).toBe("Deleted itinerary item")
+      expect(container.textContent).toContain(DELETED_NOTICE)
+      expect(container.textContent).not.toContain(NOT_SAVED_ERROR)
+
+      act(() => showItems([MUSEUM, DINNER]))
+      expect(formTitle()).toBe("Edit itinerary item")
+      expect(container.textContent).not.toContain(DELETED_NOTICE)
+      // What is still true: the save did not happen.
+      expect(container.textContent).toContain(NOT_SAVED_ERROR)
+    }
+
+    await pressEnterIn("note")
+    expect(updateItem).toHaveBeenCalledExactlyOnceWith(
+      MUSEUM.id,
+      expect.objectContaining({ note: "Bring student cards" }),
+      MUSEUM.updatedAt
+    )
+    expect(formTitle()).toBeNull()
+  })
+
+  it("shows the error of an earlier save again when the item comes back", async () => {
+    vi.mocked(listItems).mockResolvedValueOnce(failure("No connection"))
+    renderPage()
+    await press("Edit", card("Museum"))
+    type("note", "Bring student cards")
+    await pressEnterIn("note")
+    act(() => showItems([DINNER]))
+    expect(container.textContent).toContain(DELETED_NOTICE)
+    expect(container.textContent).not.toContain("No connection")
+
+    act(() => showItems([MUSEUM, DINNER]))
+    expect(container.textContent).not.toContain(DELETED_NOTICE)
+    expect(container.textContent).toContain("No connection")
+    expect(field("note").value).toBe("Bring student cards")
   })
 
   it("by the member, closes the form", async () => {

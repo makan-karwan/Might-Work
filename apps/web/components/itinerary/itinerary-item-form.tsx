@@ -225,7 +225,9 @@ export function ItineraryItemForm({
   ): boolean {
     const current = latestItems.find((item) => item.id === editedItemId)
     if (editedItemId && !current) {
-      setError(ITEM_DELETED_ERROR)
+      // The form says that the item is deleted for as long as the page does not have it. If a live
+      // update brings it back, what is still true is that this save did not happen.
+      setError(SAVE_FALLBACK_ERROR)
       return false
     }
     if (current && current.updatedAt !== opened.version) {

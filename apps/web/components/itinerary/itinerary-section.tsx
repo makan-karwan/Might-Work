@@ -86,6 +86,8 @@ type KindFilter = "all" | ItemKind
 const MAX_COMPACT_PREVIEW_ITEMS = 5
 const STILL_SAVING_MESSAGE =
   "Your item is still being saved. Try again in a moment."
+const REQUESTED_ITEM_DELETED_MESSAGE =
+  "The item you wanted to edit has been deleted. Your unsaved changes are still here."
 
 const TIMELINE_DOT_STYLES: Record<ItemKind, string> = {
   transport: "bg-primary ring-primary/20",
@@ -97,6 +99,28 @@ const COMPACT_DOT_STYLES: Record<ItemKind, string> = {
   transport: "bg-primary",
   lodging: "bg-amber-500",
   activity: "bg-emerald-600",
+}
+
+// A form that edits the item as it is now (US-10).
+function createEditForm(item: ItineraryItem): ActiveForm {
+  return {
+    mode: "edit",
+    itemId: item.id,
+    itemVersion: item.updatedAt,
+    draft: draftFromItem(item),
+    formKey: `edit-${item.id}-${item.updatedAt}`,
+  }
+}
+
+// The form as it has to open now, because a live update can change its item after the member asked
+// for it. Null when the item is gone.
+function refreshForm(
+  form: ActiveForm,
+  items: readonly ItineraryItem[]
+): ActiveForm | null {
+  if (form.mode === "add") return form
+  const item = items.find(({ id }) => id === form.itemId)
+  return item ? createEditForm(item) : null
 }
 
 // True when the form is editing this item.
@@ -408,10 +432,17 @@ export function ItinerarySection({
     setRequestedForm(form)
   }
 
-  // Discards the open form's changes for the form the member asked for.
+  // Discards the open form's changes for the form the member asked for. When that form cannot open
+  // any more, nothing is discarded.
   function discardChanges() {
-    if (requestedForm) showForm(requestedForm)
+    if (!requestedForm) return
     setRequestedForm(null)
+    const form = refreshForm(requestedForm, items)
+    if (!form) {
+      toast.info(REQUESTED_ITEM_DELETED_MESSAGE)
+      return
+    }
+    showForm(form)
   }
 
   // Opens the form to add a new item, pre-filling the chosen trip day.
@@ -425,13 +456,7 @@ export function ItinerarySection({
 
   // Opens the form pre-populated with an existing item for editing (US-10).
   function openEditForm(item: ItineraryItem) {
-    requestForm({
-      mode: "edit",
-      itemId: item.id,
-      itemVersion: item.updatedAt,
-      draft: draftFromItem(item),
-      formKey: `edit-${item.id}-${item.updatedAt}`,
-    })
+    requestForm(createEditForm(item))
   }
 
   // Applies an added or updated item to the list, reveals its day, and closes the form it was saved
