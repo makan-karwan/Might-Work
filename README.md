@@ -6,6 +6,8 @@ Might Work Group Project
 
 **P4 Submission:** [Project Plan](docs/plan/P4.docx)
 
+**Part B Submission:** [Presentation (PDF)](docs/part-b/CSE301_PartB_MightWork.pdf) · [Slides (PPTX)](docs/part-b/CSE301_PartB_mightwork.pptx)
+
 **Alternative Formats Available:**
 
 - [P2 Markdown Version](docs/requirements/P2.md)
