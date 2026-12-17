@@ -14,10 +14,11 @@ import { createClient } from "@/lib/supabase/server"
 // their name and password (see finishInvitedSignUp).
 export type CurrentUser = { id: string; name: string; email: string; needsSetup: boolean }
 
-const MIN_PASSWORD_LENGTH = 6
+const MIN_PASSWORD_LENGTH = 8
 const MAX_NAME_LENGTH = 100
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const EMAIL_TAKEN = "An account with this email already exists."
+const TOO_MANY_ATTEMPTS = "Too many attempts. Please wait a moment and try again."
 
 // US-01: register with a name, email and password. `needsConfirmation` is true when the project
 // asks new users to confirm their email before they can log in. The link in that email then leads
@@ -47,14 +48,28 @@ export async function register(input: {
     options: { data: { name }, emailRedirectTo: await confirmEmailUrl(input.next) },
   })
 
-  if (error) {
-    return failure(error.code === "user_already_exists" ? EMAIL_TAKEN : error.message)
-  }
+  if (error) return explainSignUpError(error)
   // With email confirmation on, Supabase hides whether the email is used by returning a user with
   // no identities instead of an error.
   if (data.user?.identities?.length === 0) return failure(EMAIL_TAKEN)
 
   return success({ needsConfirmation: data.session === null })
+}
+
+// Sign-up errors that tell the person what to do are replaced by our own wording. Others are
+// logged and shown as a general message.
+function explainSignUpError(error: { code?: string; message: string }): Result<never> {
+  switch (error.code) {
+    case "user_already_exists":
+      return failure(EMAIL_TAKEN)
+    case "over_email_send_rate_limit":
+    case "over_request_rate_limit":
+      return failure(TOO_MANY_ATTEMPTS)
+    case "weak_password":
+      return explainPasswordError(error)
+    default:
+      return unexpectedError(error)
+  }
 }
 
 // The full address for the link in the confirmation email. Supabase only accepts addresses listed
@@ -83,10 +98,10 @@ export async function logIn(input: { email: string; password: string }): Promise
   return success(null)
 }
 
-// US-02: log out.
+// US-02: log out. Only this browser's session ends; the user stays logged in on other devices.
 export async function logOut(): Promise<Result> {
   const supabase = await createClient()
-  const { error } = await supabase.auth.signOut()
+  const { error } = await supabase.auth.signOut({ scope: "local" })
   return error ? unexpectedError(error) : success(null)
 }
 
@@ -138,9 +153,32 @@ export async function finishInvitedSignUp(input: { name: string; password: strin
   } = await supabase.auth.getUser()
   if (!user) return failure(NOT_LOGGED_IN)
 
-  const { error } = await supabase.auth.updateUser({ password, data: { name, invited: false } })
-  if (error) return failure(error.message)
-
+  // The name goes first and the password second, because the password step also sets
+  // `invited: false`, which is what ends the setup (see getCurrentUser). If the name fails, nothing
+  // has changed. If the password fails, only the name was saved and the person is still asked to
+  // finish, so they can submit the form again. The other order could leave a new password and no
+  // name, with no way back to this form.
   const { error: profileError } = await supabase.from("profiles").update({ name }).eq("id", user.id)
-  return profileError ? failure(profileError.message) : success(null)
+  if (profileError) return unexpectedError(profileError)
+
+  const { error } = await supabase.auth.updateUser({ password, data: { name, invited: false } })
+  if (error) return explainPasswordError(error)
+
+  return success(null)
+}
+
+// Auth messages that tell the person what to fix are replaced by our own wording. Others are
+// logged and shown as a general message.
+function explainPasswordError(error: { code?: string; message: string }): Result<never> {
+  switch (error.code) {
+    case "weak_password":
+      return failure("Choose a stronger password.")
+    case "same_password":
+      return failure("Choose a different password from your current one.")
+    case "session_expired":
+    case "session_not_found":
+      return failure(NOT_LOGGED_IN)
+    default:
+      return unexpectedError(error)
+  }
 }

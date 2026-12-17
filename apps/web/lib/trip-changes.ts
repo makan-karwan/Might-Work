@@ -17,7 +17,7 @@ import { listChangeLog, type ChangeLogEntry } from "@/lib/change-log"
 import { listExpenses, type Expense } from "@/lib/expenses"
 import { listTripInvitations, type TripInvitation } from "@/lib/invitations"
 import { listItems, type ItineraryItem } from "@/lib/itinerary"
-import { failure, success, unexpectedError, type Result } from "@/lib/result"
+import { success, unexpectedError, type Result } from "@/lib/result"
 import { createClient } from "@/lib/supabase/server"
 import { requireTripMember } from "@/lib/trip-access"
 import { getTrip, type TripMember } from "@/lib/trips"
@@ -47,6 +47,9 @@ const AFFECTS: Record<string, (keyof Omit<TripChanges, "cursor" | "log">)[]> = {
   expense_removed: ["expenses"],
   member_invited: ["invitations"],
   member_joined: ["members", "invitations"],
+  // A member who left no longer appears in the list or among the payers of expenses.
+  member_left: ["members", "expenses"],
+  invitation_withdrawn: ["invitations"],
 }
 
 // How long before its check a change can have started and still be picked up: an entry is found
