@@ -365,6 +365,37 @@ describe("TripOverviewLive expenses", () => {
     )
   })
 
+  it("keeps a Kurdish name apart from the date and amount after it", async () => {
+    const name = "دارا علی"
+    const dinner = { ...expense("Dinner", 60, 9), paidBy: { id: "a", name } }
+    const members = [{ ...TRIP.members[0]!, name }, BOB]
+    await openOverview(success([]), success([dinner]), {
+      ...SHARED_TRIP,
+      members,
+    })
+    const isolated = [...expensesSection().querySelectorAll("bdi")].map(
+      (element) => element.textContent
+    )
+    expect(isolated).toEqual(["Bob", name, name])
+  })
+
+  it("loads expenses again while the items are still loading after both failed", async () => {
+    vi.mocked(listItems).mockReturnValue(
+      openCall<Result<ItineraryItem[]>>().promise
+    )
+    vi.mocked(listExpenses).mockResolvedValue(success([expense("Taxi", 20, 8)]))
+    await openOverview(
+      failure("Something went wrong."),
+      failure("Something went wrong.")
+    )
+    await page.startPoll()
+    await page.answerPoll(NO_CHANGES)
+    expect(expensesSection().textContent).toContain("Taxi")
+    expect(page.text()).toContain(LOAD_ERROR)
+    expect(listExpenses).toHaveBeenCalledOnce()
+    expect(listItems).toHaveBeenCalledOnce()
+  })
+
   it("keeps the itinerary usable and loads expenses again after an error", async () => {
     vi.mocked(listExpenses)
       .mockResolvedValueOnce(failure("Something went wrong."))

@@ -5,7 +5,8 @@ import { formatAmount, formatExpenseSharers } from "./expense-utils"
 type Member = { id: string; name: string; joinedAt: string }
 
 // Expenses in the order given: what each was for, who paid, when, who shares it and how much it was.
-// Shown on the Expenses page and, for the latest few, on the trip overview.
+// Shown on the Expenses page and, for the latest few, on the trip overview. <bdi> keeps a Kurdish or
+// Arabic name from turning around the date after it.
 export function ExpenseList({
   expenses,
   members,
@@ -23,7 +24,7 @@ export function ExpenseList({
           <div className="min-w-0 flex-1 space-y-1">
             <p className="font-medium break-words">{expense.description}</p>
             <p className="text-sm break-words text-muted-foreground">
-              Paid by {payerName(expense)} ·{" "}
+              Paid by <bdi>{payerName(expense)}</bdi> ·{" "}
               <time dateTime={expense.date} className="whitespace-nowrap">
                 {expense.date}
               </time>

@@ -10,7 +10,8 @@ type Props = {
 }
 
 // Who should pay whom to settle up, or why there is nothing to pay. Shown on the Expenses page and
-// on the trip overview, so both always say the same.
+// on the trip overview, so both always say the same. <bdi> keeps a Kurdish or Arabic name from
+// turning around the amount after it.
 export function SettlementList({
   settlements,
   members,
@@ -30,7 +31,8 @@ export function SettlementList({
     <ul className="space-y-2 text-sm">
       {settlements.map((payment) => (
         <li key={`${payment.from}-${payment.to}`} className="break-words">
-          {names.get(payment.from)} owes {names.get(payment.to)}{" "}
+          <bdi>{names.get(payment.from)}</bdi> owes{" "}
+          <bdi>{names.get(payment.to)}</bdi>{" "}
           <strong className="tabular-nums">
             {formatAmount(payment.amount)}
           </strong>
