@@ -36,6 +36,9 @@ const AFFECTS: Record<string, (keyof Omit<TripChanges, "cursor" | "log">)[]> = {
   expense_removed: ["expenses"],
   member_invited: ["invitations"],
   member_joined: ["members", "invitations"],
+  // A member who left no longer appears in the list or among the payers of expenses.
+  member_left: ["members", "expenses"],
+  invitation_withdrawn: ["invitations"],
 }
 
 // With no `after`, only returns the current cursor: call it once when the page loads.
