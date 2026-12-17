@@ -13,7 +13,13 @@ const COPIED_MS = 2000
 
 // Copies an invitation's link, to send it by hand (US-06): useful when no email was sent, or
 // when the person would rather get it in a chat.
-export function CopyLinkButton({ invitationId, email }: { invitationId: string; email: string }) {
+export function CopyLinkButton({
+  invitationId,
+  email,
+}: {
+  invitationId: string
+  email: string
+}) {
   const [copied, setCopied] = useState(false)
 
   // Copies the link. If the browser refuses, the toast shows the link to copy by hand.
@@ -31,7 +37,11 @@ export function CopyLinkButton({ invitationId, email }: { invitationId: string; 
 
   return (
     <Button type="button" variant="ghost" size="xs" onClick={copy}>
-      {copied ? <CheckIcon data-icon="inline-start" /> : <CopyIcon data-icon="inline-start" />}
+      {copied ? (
+        <CheckIcon data-icon="inline-start" />
+      ) : (
+        <CopyIcon data-icon="inline-start" />
+      )}
       {copied ? "Copied" : "Copy link"}
       <span className="sr-only"> for {email}</span>
     </Button>

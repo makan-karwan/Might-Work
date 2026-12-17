@@ -12,7 +12,11 @@ import {
   CommandItem,
   CommandList,
 } from "@workspace/ui/components/command"
-import { Popover, PopoverContent, PopoverTrigger } from "@workspace/ui/components/popover"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@workspace/ui/components/popover"
 import { Spinner } from "@workspace/ui/components/spinner"
 import { cn } from "@workspace/ui/lib/utils"
 
@@ -75,7 +79,10 @@ export function CitySearch({
     }
     // Older results disappear while searching, so Enter can never pick a city for older text.
     setSearch({ status: "searching" })
-    timer.current = setTimeout(() => runSearch(trimmed, searchId), SEARCH_DELAY_MS)
+    timer.current = setTimeout(
+      () => runSearch(trimmed, searchId),
+      SEARCH_DELAY_MS
+    )
   }
 
   // Runs one search. A request that fails outright counts as a failed search, so the list says
@@ -134,7 +141,10 @@ export function CitySearch({
           <ChevronsUpDownIcon className="text-muted-foreground" aria-hidden />
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-(--radix-popover-trigger-width) min-w-64 p-0">
+      <PopoverContent
+        align="start"
+        className="w-(--radix-popover-trigger-width) min-w-64 p-0"
+      >
         {/* The server already filters, sorts and limits the cities, so cmdk must not. */}
         <Command shouldFilter={false}>
           <CommandInput

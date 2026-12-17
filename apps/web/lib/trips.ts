@@ -5,11 +5,19 @@
 import { after } from "next/server"
 
 import { addCityPhoto } from "@/lib/city-photos"
-import { cleanText, failure, NOT_LOGGED_IN, success, unexpectedError, type Result } from "@/lib/result"
+import {
+  cleanText,
+  failure,
+  NOT_LOGGED_IN,
+  success,
+  unexpectedError,
+  type Result,
+} from "@/lib/result"
 import { createClient } from "@/lib/supabase/server"
 import { getUserId, isId, TRIP_NOT_FOUND } from "@/lib/trip-access"
 
-export type TripStatus = "draft" | "inviting" | "planning" | "ongoing" | "completed"
+export type TripStatus =
+  "draft" | "inviting" | "planning" | "ongoing" | "completed"
 
 export type TripSummary = {
   id: string
@@ -60,7 +68,10 @@ export async function createTrip(input: {
   if (!Number.isInteger(destinationId) || destinationId <= 0) {
     return failure("Choose a destination from the list.")
   }
-  if (!DATE_PATTERN.test(String(input.startDate)) || !DATE_PATTERN.test(String(input.endDate))) {
+  if (
+    !DATE_PATTERN.test(String(input.startDate)) ||
+    !DATE_PATTERN.test(String(input.endDate))
+  ) {
     return failure("Choose a start date and an end date.")
   }
 
@@ -81,7 +92,9 @@ export async function createTrip(input: {
       case "23514":
         // Our own messages about the dates, or the 100-character title limit.
         return failure(
-          error.message.startsWith("The ") ? error.message : "The title can be at most 100 characters."
+          error.message.startsWith("The ")
+            ? error.message
+            : "The title can be at most 100 characters."
         )
       default:
         return unexpectedError(error)
@@ -114,7 +127,11 @@ export async function getTrip(tripId: string): Promise<Result<TripDetails>> {
   if (!isId(tripId)) return failure(TRIP_NOT_FOUND)
 
   const [trip, members] = await Promise.all([
-    supabase.from("trip_overview").select(OVERVIEW_COLUMNS).eq("id", tripId).maybeSingle(),
+    supabase
+      .from("trip_overview")
+      .select(OVERVIEW_COLUMNS)
+      .eq("id", tripId)
+      .maybeSingle(),
     supabase
       .from("trip_members")
       .select("role, joined_at, profile:profiles(id, name, email)")
@@ -127,23 +144,29 @@ export async function getTrip(tripId: string): Promise<Result<TripDetails>> {
   if (!trip.data) return failure(TRIP_NOT_FOUND)
 
   addMissingPhotos([trip.data])
-  return success({ ...toSummary(trip.data), members: members.data.map(toMember) })
+  return success({
+    ...toSummary(trip.data),
+    members: members.data.map(toMember),
+  })
 }
 
-// Translates delete_trip and leave_trip database errors into user-facing messages.
+// Translates delete_trip and leave_trip database errors into user-facing messages. Any other
+// error is logged and shown as a general message.
 function explainMembershipError(
   error: { code?: string; message: string },
   forbiddenMessage: string
-): string {
+): Result {
   switch (error.code) {
     case "P0002":
-      return TRIP_NOT_FOUND
+      return failure(TRIP_NOT_FOUND)
     case "42501":
-      return error.message === "Not logged in" ? NOT_LOGGED_IN : forbiddenMessage
+      return failure(
+        error.message === "Not logged in" ? NOT_LOGGED_IN : forbiddenMessage
+      )
     case "PGRST202":
-      return MIGRATION_REQUIRED_ERROR
+      return failure(MIGRATION_REQUIRED_ERROR)
     default:
-      return error.message
+      return unexpectedError(error)
   }
 }
 
@@ -153,7 +176,7 @@ export async function deleteTrip(tripId: string): Promise<Result> {
 
   const supabase = await createClient()
   const { error } = await supabase.rpc("delete_trip", { p_trip_id: tripId })
-  if (error) return failure(explainMembershipError(error, DELETE_ONLY_ORGANIZER))
+  if (error) return explainMembershipError(error, DELETE_ONLY_ORGANIZER)
 
   return success(null)
 }
@@ -164,7 +187,7 @@ export async function leaveTrip(tripId: string): Promise<Result> {
 
   const supabase = await createClient()
   const { error } = await supabase.rpc("leave_trip", { p_trip_id: tripId })
-  if (error) return failure(explainMembershipError(error, LEAVE_NOT_FOR_ORGANIZER))
+  if (error) return explainMembershipError(error, LEAVE_NOT_FOR_ORGANIZER)
 
   return success(null)
 }
@@ -173,7 +196,9 @@ export async function leaveTrip(tripId: string): Promise<Result> {
 // up after the page is sent. addCityPhoto skips cities it checked recently. One city at a time, so
 // a list of many trips does not send Wikimedia a burst of requests.
 function addMissingPhotos(rows: OverviewRow[]) {
-  const destinations = new Set(rows.filter((row) => !row.image_url).map((row) => row.destination_id!))
+  const destinations = new Set(
+    rows.filter((row) => !row.image_url).map((row) => row.destination_id!)
+  )
   if (destinations.size === 0) return
   after(async () => {
     for (const destinationId of destinations) await addCityPhoto(destinationId)

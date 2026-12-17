@@ -18,11 +18,13 @@ function tabsAt(pathname: string): Tab[] {
   vi.mocked(usePathname).mockReturnValue(pathname)
   const html = renderToStaticMarkup(createElement(TripNav))
 
-  return [...html.matchAll(/<a ([^>]*)>([^<]*)<\/a>/g)].map(([, attributes, label]) => ({
-    label: label!,
-    href: /href="([^"]*)"/.exec(attributes!)![1]!,
-    isCurrent: attributes!.includes('aria-current="page"'),
-  }))
+  return [...html.matchAll(/<a ([^>]*)>([^<]*)<\/a>/g)].map(
+    ([, attributes, label]) => ({
+      label: label!,
+      href: /href="([^"]*)"/.exec(attributes!)![1]!,
+      isCurrent: attributes!.includes('aria-current="page"'),
+    })
+  )
 }
 
 // The names of the highlighted tabs at an address.
@@ -47,9 +49,12 @@ describe("TripNav", () => {
     [`${TRIP}/itinerary`, "Itinerary"],
     [`${TRIP}/expenses`, "Expenses"],
     [`${TRIP}/activity`, "Activity"],
-  ])("highlights only the open page when %s is opened directly", (pathname, label) => {
-    expect(highlightedAt(pathname)).toEqual([label])
-  })
+  ])(
+    "highlights only the open page when %s is opened directly",
+    (pathname, label) => {
+      expect(highlightedAt(pathname)).toEqual([label])
+    }
+  )
 
   it("follows the address with Back and Forward", () => {
     const visited = [TRIP, `${TRIP}/expenses`, TRIP, `${TRIP}/expenses`]
@@ -64,6 +69,8 @@ describe("TripNav", () => {
 
   it("highlights nothing on another page or another trip", () => {
     expect(highlightedAt(`${TRIP}/something-else`)).toEqual([])
-    expect(highlightedAt("/trips/20000000-0000-0000-0000-000000000002")).toEqual([])
+    expect(
+      highlightedAt("/trips/20000000-0000-0000-0000-000000000002")
+    ).toEqual([])
   })
 })

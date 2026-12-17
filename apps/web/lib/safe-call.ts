@@ -8,7 +8,9 @@ export const CONNECTION_PROBLEM =
   "Something went wrong. Check your connection, or reload the page, and try again."
 
 // Runs `call` and gives back its Result, or a failure with CONNECTION_PROBLEM if the call throws.
-export async function safeCall<T>(call: () => Promise<Result<T>>): Promise<Result<T>> {
+export async function safeCall<T>(
+  call: () => Promise<Result<T>>
+): Promise<Result<T>> {
   try {
     return await call()
   } catch {

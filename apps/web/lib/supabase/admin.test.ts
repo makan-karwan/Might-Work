@@ -3,7 +3,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { createAdminClient } from "./admin"
 
-vi.mock("@supabase/supabase-js", () => ({ createClient: vi.fn(() => ({ kind: "admin-client" })) }))
+vi.mock("@supabase/supabase-js", () => ({
+  createClient: vi.fn(() => ({ kind: "admin-client" })),
+}))
 
 describe("createAdminClient", () => {
   beforeEach(() => {
@@ -23,8 +25,12 @@ describe("createAdminClient", () => {
     vi.stubEnv("SUPABASE_SECRET_KEY", "sb_secret_test")
 
     expect(createAdminClient()).toEqual({ kind: "admin-client" })
-    expect(createClient).toHaveBeenCalledWith("https://example.supabase.co", "sb_secret_test", {
-      auth: { persistSession: false, autoRefreshToken: false },
-    })
+    expect(createClient).toHaveBeenCalledWith(
+      "https://example.supabase.co",
+      "sb_secret_test",
+      {
+        auth: { persistSession: false, autoRefreshToken: false },
+      }
+    )
   })
 })

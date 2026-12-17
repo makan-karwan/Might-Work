@@ -9,7 +9,13 @@ export default defineConfig({
   // Lets a test render a component. Next.js needs "preserve" in tsconfig.json, which Vitest cannot run.
   oxc: { jsx: { runtime: "automatic" } },
   resolve: {
-    alias: { "@": fileURLToPath(new URL(".", import.meta.url)) },
+    alias: {
+      "@": fileURLToPath(new URL(".", import.meta.url)),
+      // "server-only" throws outside the Next.js build; tests may import server code.
+      "server-only": fileURLToPath(
+        new URL("./lib/testing/empty-module.ts", import.meta.url)
+      ),
+    },
   },
   test: {
     environment: "node",

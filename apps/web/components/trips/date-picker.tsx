@@ -5,7 +5,11 @@ import { CalendarIcon } from "lucide-react"
 
 import { Button } from "@workspace/ui/components/button"
 import { Calendar } from "@workspace/ui/components/calendar"
-import { Popover, PopoverContent, PopoverTrigger } from "@workspace/ui/components/popover"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@workspace/ui/components/popover"
 import { cn } from "@workspace/ui/lib/utils"
 
 import { PICKER_TRIGGER } from "@/components/trips/picker-trigger"
@@ -55,7 +59,9 @@ export function DatePicker({
           className={cn(PICKER_TRIGGER, "justify-start")}
         >
           <CalendarIcon aria-hidden />
-          <span id={valueId}>{selected ? formatLongDate(value) : "Pick a date"}</span>
+          <span id={valueId}>
+            {selected ? formatLongDate(value) : "Pick a date"}
+          </span>
         </Button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-auto p-0">

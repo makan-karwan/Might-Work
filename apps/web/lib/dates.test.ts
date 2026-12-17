@@ -14,13 +14,17 @@ describe("earliestStartDate", () => {
   it("is the person's date when they are already in tomorrow", () => {
     vi.stubEnv("TZ", "Asia/Baghdad")
 
-    expect(earliestStartDate(new Date("2026-12-12T22:30:00Z"))).toBe("2026-12-13")
+    expect(earliestStartDate(new Date("2026-12-12T22:30:00Z"))).toBe(
+      "2026-12-13"
+    )
   })
 
   it("is the database's (UTC) date when the person is still in yesterday", () => {
     vi.stubEnv("TZ", "America/New_York")
 
-    expect(earliestStartDate(new Date("2026-12-13T02:00:00Z"))).toBe("2026-12-13")
+    expect(earliestStartDate(new Date("2026-12-13T02:00:00Z"))).toBe(
+      "2026-12-13"
+    )
   })
 
   it("uses the current time when none is given", () => {
@@ -60,8 +64,12 @@ describe("formatting", () => {
   })
 
   it("writes the day a moment fell on, in the given time zone", () => {
-    expect(formatInstantDate("2026-12-11T21:15:00+00:00", "UTC")).toBe("11 Dec 2026")
-    expect(formatInstantDate("2026-12-11T21:15:00+00:00", "Asia/Baghdad")).toBe("12 Dec 2026")
+    expect(formatInstantDate("2026-12-11T21:15:00+00:00", "UTC")).toBe(
+      "11 Dec 2026"
+    )
+    expect(formatInstantDate("2026-12-11T21:15:00+00:00", "Asia/Baghdad")).toBe(
+      "12 Dec 2026"
+    )
   })
 
   it("uses the time zone the code runs in by default", () => {

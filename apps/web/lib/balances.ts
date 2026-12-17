@@ -32,7 +32,10 @@ type MemberToCharge = {
 // The members who share an expense: those who had joined the trip when it was recorded. Someone who
 // joined later owes nothing for it. If none of them are current members any more (the people it
 // was shared with have all left), everyone shares it, so the balances still add up to zero.
-function sharingMembers(expense: ExpenseToSplit, members: MemberToCharge[]): string[] {
+function sharingMembers(
+  expense: ExpenseToSplit,
+  members: MemberToCharge[]
+): string[] {
   const joined = members.filter(
     (member) =>
       !member.joinedAt ||
@@ -71,7 +74,10 @@ export function computeBalances(
   }
 
   return [
-    ...members.map(({ id: userId }) => ({ userId, balance: cents.get(userId)! / 100 })),
+    ...members.map(({ id: userId }) => ({
+      userId,
+      balance: cents.get(userId)! / 100,
+    })),
     ...[...formerCents].map(([userId, owed]) => ({
       userId,
       balance: owed / 100,
@@ -99,7 +105,11 @@ export function settleUp(balances: Balance[]): Settlement[] {
   let j = 0
   while (i < owes.length && j < owed.length) {
     const cents = Math.min(owes[i]!.cents, owed[j]!.cents)
-    settlements.push({ from: owes[i]!.id, to: owed[j]!.id, amount: cents / 100 })
+    settlements.push({
+      from: owes[i]!.id,
+      to: owed[j]!.id,
+      amount: cents / 100,
+    })
     owes[i]!.cents -= cents
     owed[j]!.cents -= cents
     if (owes[i]!.cents === 0) i++

@@ -34,8 +34,8 @@ export default async function NewTripPage({ searchParams }: Props) {
             Create a trip
           </CardTitle>
           <CardDescription>
-            Choose where you&apos;re going and when. You can invite people as soon as the trip is
-            created.
+            Choose where you&apos;re going and when. You can invite people as
+            soon as the trip is created.
           </CardDescription>
         </CardHeader>
         <CardContent>

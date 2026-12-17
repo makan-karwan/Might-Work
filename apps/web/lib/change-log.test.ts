@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { createClient } from "@/lib/supabase/server"
-import { fakeQuery, fakeSupabase, type FakeSupabase } from "@/lib/testing/fake-supabase"
+import {
+  fakeQuery,
+  fakeSupabase,
+  type FakeSupabase,
+} from "@/lib/testing/fake-supabase"
 
 import { listChangeLog } from "./change-log"
 
@@ -13,13 +17,18 @@ let supabase: FakeSupabase
 beforeEach(() => {
   supabase = fakeSupabase()
   vi.mocked(createClient).mockResolvedValue(supabase as never)
-  supabase.auth.getUser.mockResolvedValue({ data: { user: { id: "u1" } }, error: null })
+  supabase.auth.getUser.mockResolvedValue({
+    data: { user: { id: "u1" } },
+    error: null,
+  })
 })
 
 // The first query checks membership; the second reads the log.
 function memberThen(logResult: Parameters<typeof fakeQuery>[0]) {
   const log = fakeQuery(logResult)
-  supabase.from.mockReturnValueOnce(fakeQuery({ data: { user_id: "u1" } })).mockReturnValueOnce(log)
+  supabase.from
+    .mockReturnValueOnce(fakeQuery({ data: { user_id: "u1" } }))
+    .mockReturnValueOnce(log)
   return log
 }
 
@@ -71,25 +80,34 @@ describe("listChangeLog", () => {
     })
     expect(supabase.from).toHaveBeenLastCalledWith("change_log")
     expect(log.calls).toContainEqual(["eq", ["trip_id", TRIP]])
-    expect(log.calls).toContainEqual(["order", ["created_at", { ascending: false }]])
+    expect(log.calls).toContainEqual([
+      "order",
+      ["created_at", { ascending: false }],
+    ])
   })
 
-  it("returns only entries newer than afterId", async () => {
+  it("returns only the entries with the given ids", async () => {
     const log = memberThen({ data: [] })
 
-    expect(await listChangeLog(TRIP, 41)).toEqual({ ok: true, data: [] })
-    expect(log.calls).toContainEqual(["gt", ["id", 41]])
+    expect(await listChangeLog(TRIP, [41, 43])).toEqual({ ok: true, data: [] })
+    expect(log.calls).toContainEqual(["in", ["id", [41, 43]]])
   })
 
   it("says Trip not found for a trip the user is not on", async () => {
     supabase.from.mockReturnValueOnce(fakeQuery({ data: null }))
 
-    expect(await listChangeLog(TRIP)).toEqual({ ok: false, error: "Trip not found" })
+    expect(await listChangeLog(TRIP)).toEqual({
+      ok: false,
+      error: "Trip not found",
+    })
   })
 
   it("passes on database errors", async () => {
     memberThen({ data: null, error: { message: "timeout" } })
 
-    expect(await listChangeLog(TRIP)).toEqual({ ok: false, error: "Something went wrong. Please try again." })
+    expect(await listChangeLog(TRIP)).toEqual({
+      ok: false,
+      error: "Something went wrong. Please try again.",
+    })
   })
 })

@@ -15,6 +15,7 @@ export const getSessionUser = cache(getCurrentUser)
 export async function requireUser(currentPath: string): Promise<CurrentUser> {
   const user = await getSessionUser()
   if (!user) redirect(loginPath(currentPath))
-  if (user.needsSetup && currentPath !== INVITATIONS_PATH) redirect(INVITATIONS_PATH)
+  if (user.needsSetup && currentPath !== INVITATIONS_PATH)
+    redirect(INVITATIONS_PATH)
   return user
 }

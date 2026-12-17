@@ -229,6 +229,29 @@ describe("tripChangesUrl and pollTripChangesOnce", () => {
     expect(tripChangesUrl(TRIP_ID, 42)).toBe(
       `/api/trips/${TRIP_ID}/changes?after=42`
     )
+    // An empty list is sent: it says the page has handled nothing, unlike no list at all.
+    expect(tripChangesUrl(TRIP_ID, 42, [])).toBe(
+      `/api/trips/${TRIP_ID}/changes?after=42&seen=`
+    )
+    expect(tripChangesUrl(TRIP_ID, 42, [40, 42], 1781690400000)).toBe(
+      `/api/trips/${TRIP_ID}/changes?after=42&seen=40,42&since=1781690400000`
+    )
+    expect(tripChangesUrl(TRIP_ID, 42, undefined, 5)).toBe(
+      `/api/trips/${TRIP_ID}/changes?after=42&since=5`
+    )
+  })
+
+  it("sends the handled ids back with the cursor", async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse({ cursor: 42, seen: [41, 42] }))
+
+    await pollTripChangesOnce(TRIP_ID, 42, fetchMock, [41, 42], 1781690400000)
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      `/api/trips/${TRIP_ID}/changes?after=42&seen=41,42&since=1781690400000`,
+      { cache: "no-store" }
+    )
   })
 
   it("returns monotonic cursor updates on valid responses", async () => {
@@ -361,6 +384,65 @@ describe("startTripChangesPoller", () => {
     await vi.advanceTimersByTimeAsync(LIVE_REFRESH_INTERVAL_MS * 2)
     expect(fetchMock).toHaveBeenCalledTimes(4)
     stop()
+  })
+
+  it("sends back what it has handled, and drops invalid values", async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        jsonResponse({ cursor: 42, seen: [40, 42, -1, 1.5], readAt: 1000 })
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({ cursor: 42, seen: [42], readAt: -5 })
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({ cursor: 42, seen: "oops", readAt: "now" })
+      )
+      .mockResolvedValueOnce(jsonResponse({ cursor: 42 }))
+
+    const stop = startTripChangesPoller({
+      tripId: TRIP_ID,
+      initialCursor: 42,
+      fetchImpl: fetchMock,
+      onChanges: vi.fn(),
+    })
+    await vi.advanceTimersByTimeAsync(LIVE_REFRESH_INTERVAL_MS * 4)
+    stop()
+
+    const urls = fetchMock.mock.calls.map(([url]) => url)
+    expect(urls).toEqual([
+      // The first check has nothing to send back yet.
+      `/api/trips/${TRIP_ID}/changes?after=42`,
+      `/api/trips/${TRIP_ID}/changes?after=42&seen=40,42&since=1000`,
+      `/api/trips/${TRIP_ID}/changes?after=42&seen=42`,
+      `/api/trips/${TRIP_ID}/changes?after=42`,
+    ])
+  })
+
+  it("keeps what it has handled across a failed check, so a long gap is still covered", async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        jsonResponse({ cursor: 42, seen: [42], readAt: 1000 })
+      )
+      .mockResolvedValueOnce(jsonResponse({ error: "temp" }, 500))
+      .mockResolvedValueOnce(
+        jsonResponse({ cursor: 42, seen: [42, 41], readAt: 90000 })
+      )
+
+    const stop = startTripChangesPoller({
+      tripId: TRIP_ID,
+      initialCursor: 42,
+      fetchImpl: fetchMock,
+      onChanges: vi.fn(),
+    })
+    await vi.advanceTimersByTimeAsync(LIVE_REFRESH_INTERVAL_MS * 3)
+    stop()
+
+    expect(fetchMock.mock.calls.map(([url]) => url).slice(1)).toEqual([
+      `/api/trips/${TRIP_ID}/changes?after=42&seen=42&since=1000`,
+      `/api/trips/${TRIP_ID}/changes?after=42&seen=42&since=1000`,
+    ])
   })
 
   it("waits 5 seconds when initialCursor is provided and ignores in-flight responses after stop", async () => {

@@ -19,13 +19,18 @@ export type NewTripForm = {
 export type NewTripErrors = Partial<Record<keyof NewTripForm, string>>
 
 // What is missing or wrong in the form, by field. An empty object means it can be submitted.
-export function validateNewTrip(form: NewTripForm, today: string): NewTripErrors {
+export function validateNewTrip(
+  form: NewTripForm,
+  today: string
+): NewTripErrors {
   const errors: NewTripErrors = {}
 
-  if (!form.destination) errors.destination = "Choose a destination from the list."
+  if (!form.destination)
+    errors.destination = "Choose a destination from the list."
 
   if (!form.startDate) errors.startDate = "Choose a start date."
-  else if (form.startDate < today) errors.startDate = "The start date cannot be in the past."
+  else if (form.startDate < today)
+    errors.startDate = "The start date cannot be in the past."
 
   if (!form.endDate) errors.endDate = "Choose an end date."
   else if (form.startDate && form.endDate < form.startDate) {
@@ -48,8 +53,13 @@ const REQUIRED_FIELD_NAMES = {
 
 // The line under the form while the Create trip button is disabled: what is still missing, or a
 // reminder to fix the problems shown above. Null once the form can be submitted.
-export function submitHint(form: NewTripForm, errors: NewTripErrors): string | null {
-  const missing = (Object.keys(REQUIRED_FIELD_NAMES) as (keyof typeof REQUIRED_FIELD_NAMES)[])
+export function submitHint(
+  form: NewTripForm,
+  errors: NewTripErrors
+): string | null {
+  const missing = (
+    Object.keys(REQUIRED_FIELD_NAMES) as (keyof typeof REQUIRED_FIELD_NAMES)[]
+  )
     .filter((field) => !form[field])
     .map((field) => REQUIRED_FIELD_NAMES[field])
 

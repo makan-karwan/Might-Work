@@ -34,7 +34,11 @@ export function TripHeader({ trip }: { trip: TripDetails }) {
       imageUrl={trip.imageUrl}
       attribution={
         trip.imageSourceUrl?.trim() &&
-        photoCredit(trip.imageCredit, "max-w-full self-end", trip.imageSourceUrl)
+        photoCredit(
+          trip.imageCredit,
+          "max-w-full self-end",
+          trip.imageSourceUrl
+        )
       }
       muted={trip.status === "completed"}
       className="min-h-52 gap-6 p-6 md:p-8"

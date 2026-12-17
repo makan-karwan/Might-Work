@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { createClient } from "@/lib/supabase/server"
-import { fakeQuery, fakeSupabase, type FakeSupabase } from "@/lib/testing/fake-supabase"
+import {
+  fakeQuery,
+  fakeSupabase,
+  type FakeSupabase,
+} from "@/lib/testing/fake-supabase"
 
 import { getCity, searchCities } from "./destinations"
 
@@ -25,7 +29,9 @@ const city = (
 describe("searchCities", () => {
   it('suggests Istanbul, Türkiye with its photo for "ist"', async () => {
     supabase.rpc.mockResolvedValueOnce({
-      data: [city(5, "Istanbul", "Türkiye", "/cities/istanbul.jpg", "Istanbul")],
+      data: [
+        city(5, "Istanbul", "Türkiye", "/cities/istanbul.jpg", "Istanbul"),
+      ],
       error: null,
     })
 
@@ -41,7 +47,10 @@ describe("searchCities", () => {
         },
       ],
     })
-    expect(supabase.rpc).toHaveBeenCalledWith("search_cities", { p_query: "ist", p_limit: 6 })
+    expect(supabase.rpc).toHaveBeenCalledWith("search_cities", {
+      p_query: "ist",
+      p_limit: 6,
+    })
   })
 
   it("keeps the database's order and gives each city's region", async () => {
@@ -55,7 +64,10 @@ describe("searchCities", () => {
 
     const result = await searchCities("springfield")
 
-    expect(result.ok && result.data.map((c) => c.region)).toEqual(["Missouri", "Illinois"])
+    expect(result.ok && result.data.map((c) => c.region)).toEqual([
+      "Missouri",
+      "Illinois",
+    ])
   })
 
   it("sends at most 100 characters", async () => {
@@ -75,31 +87,47 @@ describe("searchCities", () => {
     expect(await searchCities("zzz")).toEqual({ ok: true, data: [] })
   })
 
-  it.each(["", "   ", undefined])("returns nothing for empty text %#", async (text) => {
-    expect(await searchCities(text as never)).toEqual({ ok: true, data: [] })
-    expect(supabase.rpc).not.toHaveBeenCalled()
-  })
+  it.each(["", "   ", undefined])(
+    "returns nothing for empty text %#",
+    async (text) => {
+      expect(await searchCities(text as never)).toEqual({ ok: true, data: [] })
+      expect(supabase.rpc).not.toHaveBeenCalled()
+    }
+  )
 
   it("also works for a visitor who is not logged in", async () => {
-    supabase.rpc.mockResolvedValueOnce({ data: [city(7, "Erbil", "Iraq")], error: null })
+    supabase.rpc.mockResolvedValueOnce({
+      data: [city(7, "Erbil", "Iraq")],
+      error: null,
+    })
 
     expect(await searchCities("erb")).toEqual({
       ok: true,
-      data: [{ id: 7, city: "Erbil", country: "Iraq", region: null, imageUrl: null }],
+      data: [
+        { id: 7, city: "Erbil", country: "Iraq", region: null, imageUrl: null },
+      ],
     })
     expect(supabase.auth.getUser).not.toHaveBeenCalled()
   })
 
   it("passes on database errors", async () => {
-    supabase.rpc.mockResolvedValueOnce({ data: null, error: { message: "timeout" } } as never)
+    supabase.rpc.mockResolvedValueOnce({
+      data: null,
+      error: { message: "timeout" },
+    } as never)
 
-    expect(await searchCities("ist")).toEqual({ ok: false, error: "Something went wrong. Please try again." })
+    expect(await searchCities("ist")).toEqual({
+      ok: false,
+      error: "Something went wrong. Please try again.",
+    })
   })
 })
 
 describe("getCity", () => {
   it("gives the city", async () => {
-    const query = fakeQuery({ data: city(5, "Istanbul", "Türkiye", "/cities/istanbul.jpg") })
+    const query = fakeQuery({
+      data: city(5, "Istanbul", "Türkiye", "/cities/istanbul.jpg"),
+    })
     supabase.from.mockReturnValueOnce(query)
 
     expect(await getCity(5)).toEqual({
@@ -118,8 +146,11 @@ describe("getCity", () => {
     expect(await getCity(999)).toBeNull()
   })
 
-  it.each([NaN, 1.5, "5; drop table", undefined])("does not look up %s", async (id) => {
-    expect(await getCity(id as never)).toBeNull()
-    expect(supabase.from).not.toHaveBeenCalled()
-  })
+  it.each([NaN, 1.5, "5; drop table", undefined])(
+    "does not look up %s",
+    async (id) => {
+      expect(await getCity(id as never)).toBeNull()
+      expect(supabase.from).not.toHaveBeenCalled()
+    }
+  )
 })

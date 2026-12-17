@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { createClient } from "@/lib/supabase/server"
-import { fakeQuery, fakeSupabase, type FakeSupabase } from "@/lib/testing/fake-supabase"
+import {
+  fakeQuery,
+  fakeSupabase,
+  type FakeSupabase,
+} from "@/lib/testing/fake-supabase"
 
 import { listExpenses, recordExpense, removeExpense } from "./expenses"
 
@@ -15,7 +19,10 @@ let supabase: FakeSupabase
 beforeEach(() => {
   supabase = fakeSupabase()
   vi.mocked(createClient).mockResolvedValue(supabase as never)
-  supabase.auth.getUser.mockResolvedValue({ data: { user: { id: "u1" } }, error: null })
+  supabase.auth.getUser.mockResolvedValue({
+    data: { user: { id: "u1" } },
+    error: null,
+  })
 })
 
 const row = {
@@ -86,26 +93,46 @@ describe("recordExpense", () => {
   })
 
   it.each([
-    [{ description: "", amount: 5 }, "Enter a description (up to 200 characters)."],
-    [{ description: "x".repeat(201), amount: 5 }, "Enter a description (up to 200 characters)."],
+    [
+      { description: "", amount: 5 },
+      "Enter a description (up to 200 characters).",
+    ],
+    [
+      { description: "x".repeat(201), amount: 5 },
+      "Enter a description (up to 200 characters).",
+    ],
     [undefined, "Enter a description (up to 200 characters)."],
     [{ description: "Taxi", amount: 0 }, "Enter an amount more than 0."],
     [{ description: "Taxi", amount: -5 }, "Enter an amount more than 0."],
-    [{ description: "Taxi", amount: Number.NaN }, "Enter an amount more than 0."],
+    [
+      { description: "Taxi", amount: Number.NaN },
+      "Enter an amount more than 0.",
+    ],
     [{ description: "Taxi", amount: "5" }, "Enter an amount more than 0."],
-    [{ description: "Taxi", amount: 100_000_000 }, "Enter an amount more than 0."],
-    [{ description: "Taxi", amount: 1.234 }, "The amount can have at most 2 decimals."],
+    [
+      { description: "Taxi", amount: 100_000_000 },
+      "Enter an amount more than 0.",
+    ],
+    [
+      { description: "Taxi", amount: 1.234 },
+      "The amount can have at most 2 decimals.",
+    ],
     [{ description: "Taxi", amount: 5, paidBy: "bob" }, "Choose who paid."],
     [{ description: "Taxi", amount: 5, date: "today" }, "Choose a date."],
   ])("rejects invalid input %#", async (input, message) => {
-    expect(await recordExpense(TRIP, input as never)).toEqual({ ok: false, error: message })
+    expect(await recordExpense(TRIP, input as never)).toEqual({
+      ok: false,
+      error: message,
+    })
     expect(supabase.from).not.toHaveBeenCalled()
   })
 
   it("says Trip not found for a trip the user is not on", async () => {
     supabase.from.mockReturnValueOnce(fakeQuery({ data: null }))
 
-    expect(await recordExpense(TRIP, { description: "Taxi", amount: 5 })).toEqual({
+    expect(
+      await recordExpense(TRIP, { description: "Taxi", amount: 5 })
+    ).toEqual({
       ok: false,
       error: "Trip not found",
     })
@@ -113,9 +140,17 @@ describe("recordExpense", () => {
 
   it("refuses a payer who is not on the trip", async () => {
     asMember()
-    supabase.from.mockReturnValueOnce(fakeQuery({ error: { code: "42501", message: "rls" } }))
+    supabase.from.mockReturnValueOnce(
+      fakeQuery({ error: { code: "42501", message: "rls" } })
+    )
 
-    expect(await recordExpense(TRIP, { description: "Taxi", amount: 5, paidBy: ALICE })).toEqual({
+    expect(
+      await recordExpense(TRIP, {
+        description: "Taxi",
+        amount: 5,
+        paidBy: ALICE,
+      })
+    ).toEqual({
       ok: false,
       error: "The payer must be a member of the trip.",
     })
@@ -123,9 +158,13 @@ describe("recordExpense", () => {
 
   it("passes on other database errors", async () => {
     asMember()
-    supabase.from.mockReturnValueOnce(fakeQuery({ error: { code: "XX000", message: "boom" } }))
+    supabase.from.mockReturnValueOnce(
+      fakeQuery({ error: { code: "XX000", message: "boom" } })
+    )
 
-    expect(await recordExpense(TRIP, { description: "Taxi", amount: 5 })).toEqual({
+    expect(
+      await recordExpense(TRIP, { description: "Taxi", amount: 5 })
+    ).toEqual({
       ok: false,
       error: "Something went wrong. Please try again.",
     })
@@ -143,19 +182,30 @@ describe("removeExpense", () => {
   })
 
   it("says Expense not found for an invalid id", async () => {
-    expect(await removeExpense("x")).toEqual({ ok: false, error: "Expense not found" })
+    expect(await removeExpense("x")).toEqual({
+      ok: false,
+      error: "Expense not found",
+    })
   })
 
   it("says Expense not found when nothing was removed", async () => {
     supabase.from.mockReturnValueOnce(fakeQuery({ data: null }))
 
-    expect(await removeExpense(EXPENSE)).toEqual({ ok: false, error: "Expense not found" })
+    expect(await removeExpense(EXPENSE)).toEqual({
+      ok: false,
+      error: "Expense not found",
+    })
   })
 
   it("passes on database errors", async () => {
-    supabase.from.mockReturnValueOnce(fakeQuery({ error: { message: "timeout" } }))
+    supabase.from.mockReturnValueOnce(
+      fakeQuery({ error: { message: "timeout" } })
+    )
 
-    expect(await removeExpense(EXPENSE)).toEqual({ ok: false, error: "Something went wrong. Please try again." })
+    expect(await removeExpense(EXPENSE)).toEqual({
+      ok: false,
+      error: "Something went wrong. Please try again.",
+    })
   })
 })
 
@@ -163,7 +213,11 @@ describe("listExpenses", () => {
   it("lists the trip's expenses, newest first", async () => {
     asMember()
     const list = fakeQuery({
-      data: [row, { ...row, payer: null }, { ...row, paid_by: null, payer: null }],
+      data: [
+        row,
+        { ...row, payer: null },
+        { ...row, paid_by: null, payer: null },
+      ],
     })
     supabase.from.mockReturnValueOnce(list)
 
@@ -177,20 +231,34 @@ describe("listExpenses", () => {
       ],
     })
     expect(list.calls).toContainEqual(["eq", ["trip_id", TRIP]])
-    expect(list.calls).toContainEqual(["order", ["expense_date", { ascending: false }]])
-    expect(list.calls).toContainEqual(["order", ["created_at", { ascending: false }]])
+    expect(list.calls).toContainEqual([
+      "order",
+      ["expense_date", { ascending: false }],
+    ])
+    expect(list.calls).toContainEqual([
+      "order",
+      ["created_at", { ascending: false }],
+    ])
   })
 
   it("says Trip not found for a trip the user is not on", async () => {
     supabase.from.mockReturnValueOnce(fakeQuery({ data: null }))
 
-    expect(await listExpenses(TRIP)).toEqual({ ok: false, error: "Trip not found" })
+    expect(await listExpenses(TRIP)).toEqual({
+      ok: false,
+      error: "Trip not found",
+    })
   })
 
   it("passes on database errors", async () => {
     asMember()
-    supabase.from.mockReturnValueOnce(fakeQuery({ error: { message: "timeout" } }))
+    supabase.from.mockReturnValueOnce(
+      fakeQuery({ error: { message: "timeout" } })
+    )
 
-    expect(await listExpenses(TRIP)).toEqual({ ok: false, error: "Something went wrong. Please try again." })
+    expect(await listExpenses(TRIP)).toEqual({
+      ok: false,
+      error: "Something went wrong. Please try again.",
+    })
   })
 })

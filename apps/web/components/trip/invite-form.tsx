@@ -4,7 +4,11 @@ import { useState, useTransition, type FormEvent } from "react"
 import { useRouter } from "next/navigation"
 import { CircleCheckIcon, MailIcon, SendIcon } from "lucide-react"
 
-import { Alert, AlertDescription, AlertTitle } from "@workspace/ui/components/alert"
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+} from "@workspace/ui/components/alert"
 import { Button } from "@workspace/ui/components/button"
 import { Field, FieldError, FieldLabel } from "@workspace/ui/components/field"
 import {
@@ -20,7 +24,7 @@ import { safeCall } from "@/lib/safe-call"
 
 type SentInvitation = { id: string; email: string; emailed: boolean }
 
-// Invite people by email (US-06). Only the trip's organizer sees this form (see MembersSection).
+// Invite people by email (US-06). Only the trip's organizer sees this form (see InviteMembersDialog).
 // Supabase emails the link to people without an account; people with one see the invitation on
 // My trips. Either way the organizer can copy the link and send it themselves.
 export function InviteForm({
@@ -52,7 +56,11 @@ export function InviteForm({
         setError(result.error)
         return
       }
-      setSent({ id: result.data.id, email: address, emailed: result.data.emailed })
+      setSent({
+        id: result.data.id,
+        email: address,
+        emailed: result.data.emailed,
+      })
       setEmail("")
       if (onInvited) {
         onInvited()
@@ -89,7 +97,11 @@ export function InviteForm({
       </Field>
 
       <Button type="submit" disabled={isSending || !email.trim()}>
-        {isSending ? <Spinner data-icon="inline-start" /> : <SendIcon data-icon="inline-start" />}
+        {isSending ? (
+          <Spinner data-icon="inline-start" />
+        ) : (
+          <SendIcon data-icon="inline-start" />
+        )}
         Invite
       </Button>
 

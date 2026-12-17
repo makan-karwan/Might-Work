@@ -135,10 +135,37 @@ export function applyLiveTripChanges(
   }
 }
 
-// Builds the URL for GET /api/trips/<tripId>/changes with an optional `after` cursor.
-export function tripChangesUrl(tripId: string, cursor?: number): string {
+// Builds the URL for GET /api/trips/<tripId>/changes with an optional `after` cursor and the
+// `seen` ids and `readAt` time (as `since`) from the previous response.
+export function tripChangesUrl(
+  tripId: string,
+  cursor?: number,
+  seen?: readonly number[],
+  since?: number
+): string {
   const base = `/api/trips/${encodeURIComponent(tripId)}/changes`
-  return cursor === undefined ? base : `${base}?after=${cursor}`
+  if (cursor === undefined) return base
+  const params = [`after=${cursor}`]
+  if (seen !== undefined) params.push(`seen=${seen.join(",")}`)
+  if (since !== undefined) params.push(`since=${since}`)
+  return `${base}?${params.join("&")}`
+}
+
+// The `seen` ids of a response that are safe to send back (anything else is dropped), or undefined
+// if the response has none (the first check, which only returns a cursor).
+function seenIdsOf(changes: TripChanges): number[] | undefined {
+  if (!Array.isArray(changes.seen)) return undefined
+  return changes.seen.filter((id) => Number.isSafeInteger(id) && id >= 0)
+}
+
+// The `readAt` of a response if it is a usable time.
+function readAtOf(changes: TripChanges): number | undefined {
+  const { readAt } = changes
+  return typeof readAt === "number" &&
+    Number.isSafeInteger(readAt) &&
+    readAt >= 0
+    ? readAt
+    : undefined
 }
 
 // Classifies terminal HTTP auth/access statuses that should stop polling.
@@ -154,19 +181,28 @@ function stoppedMessageForStatus(status: number): string | null {
 function hasValidCursor(payload: unknown): payload is TripChanges {
   if (!payload || typeof payload !== "object") return false
   const cursor = (payload as { cursor?: unknown }).cursor
-  return typeof cursor === "number" && Number.isSafeInteger(cursor) && cursor >= 0
+  return (
+    typeof cursor === "number" && Number.isSafeInteger(cursor) && cursor >= 0
+  )
 }
 
-// Performs a single non-cached poll of GET /api/trips/<tripId>/changes.
+// Performs a single non-cached poll of GET /api/trips/<tripId>/changes. `seen` and `since` are the
+// `seen` and `readAt` of the previous response, so changes that were already handled are not
+// reported again and a change that committed late is still found.
 export async function pollTripChangesOnce(
   tripId: string,
   cursor: number | undefined,
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: typeof fetch = fetch,
+  seen?: readonly number[],
+  since?: number
 ): Promise<TripPollOutcome> {
   try {
-    const response = await fetchImpl(tripChangesUrl(tripId, cursor), {
-      cache: "no-store",
-    })
+    const response = await fetchImpl(
+      tripChangesUrl(tripId, cursor, seen, since),
+      {
+        cache: "no-store",
+      }
+    )
 
     const stoppedMessage = stoppedMessageForStatus(response.status)
     if (stoppedMessage) return { kind: "stopped", message: stoppedMessage }
@@ -204,7 +240,10 @@ export async function pollMyTripsOnce(
     }
 
     const payload = (await response.json()) as Partial<MyTripsSnapshot>
-    if (!Array.isArray(payload?.trips) || !Array.isArray(payload?.invitations)) {
+    if (
+      !Array.isArray(payload?.trips) ||
+      !Array.isArray(payload?.invitations)
+    ) {
       return { kind: "retry", message: LIVE_RECONNECTING_MESSAGE }
     }
 
@@ -237,6 +276,10 @@ export function startTripChangesPoller({
 }: TripPollerOptions): () => void {
   let active = true
   let cursor = initialCursor
+  // What the last response said was handled (undefined before the first one that has it); sent
+  // back so those entries are not reported again and the server knows how far back to look.
+  let seen: number[] | undefined
+  let since: number | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
 
   function scheduleNext() {
@@ -247,7 +290,13 @@ export function startTripChangesPoller({
 
   async function tick() {
     const hadCursor = cursor !== undefined
-    const outcome = await pollTripChangesOnce(tripId, cursor, fetchImpl)
+    const outcome = await pollTripChangesOnce(
+      tripId,
+      cursor,
+      fetchImpl,
+      seen,
+      since
+    )
     if (!active) return
 
     if (outcome.kind === "stopped") {
@@ -263,6 +312,8 @@ export function startTripChangesPoller({
     }
 
     cursor = outcome.cursor
+    seen = seenIdsOf(outcome.changes)
+    since = readAtOf(outcome.changes)
     onStateChange?.({ status: "live" })
     if (hadCursor) onChanges(outcome.changes)
     scheduleNext()

@@ -26,8 +26,8 @@ export default function TripNotFound() {
           Trip not found
         </EmptyTitle>
         <EmptyDescription>
-          It may have been deleted, or you&apos;re not a member of it. Ask the organizer to invite
-          you.
+          It may have been deleted, or you&apos;re not a member of it. Ask the
+          organizer to invite you.
         </EmptyDescription>
       </EmptyHeader>
       <EmptyContent>

@@ -13,7 +13,11 @@ const opened: ItemDraft = {
 describe("mergeDrafts", () => {
   it("keeps another member's new note and link when I only changed the time", () => {
     const mine = { ...opened, startTime: "11:00", endTime: "12:00" }
-    const theirs = { ...opened, note: "Tickets bought", url: "https://example.com/tickets" }
+    const theirs = {
+      ...opened,
+      note: "Tickets bought",
+      url: "https://example.com/tickets",
+    }
 
     expect(mergeDrafts(opened, mine, theirs)).toEqual({
       draft: { ...theirs, startTime: "11:00", endTime: "12:00" },
@@ -44,6 +48,9 @@ describe("mergeDrafts", () => {
   it("has nothing to show when we made the same change", () => {
     const same = { ...opened, note: "Tickets bought" }
 
-    expect(mergeDrafts(opened, same, same)).toEqual({ draft: same, clashes: [] })
+    expect(mergeDrafts(opened, same, same)).toEqual({
+      draft: same,
+      clashes: [],
+    })
   })
 })

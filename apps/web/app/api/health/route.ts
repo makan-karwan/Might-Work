@@ -11,18 +11,25 @@ export async function GET() {
     const { data, error } = await supabase.rpc("health_check")
 
     if (error || data !== true) {
-      return NextResponse.json(
-        { status: "error", database: error?.message ?? "Unexpected response" },
-        { status: HTTP_SERVICE_UNAVAILABLE }
+      // The details go to the server log: this route is public, so it only returns fixed values.
+      console.error(
+        "Health check failed:",
+        error ?? `unexpected answer: ${String(data)}`
       )
+      return unavailable()
     }
 
     return NextResponse.json({ status: "ok", database: "connected" })
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unknown error"
-    return NextResponse.json(
-      { status: "error", database: message },
-      { status: HTTP_SERVICE_UNAVAILABLE }
-    )
+    console.error("Health check failed:", error)
+    return unavailable()
   }
+}
+
+// The same fixed answer for every kind of failure, so nothing about the setup leaks.
+function unavailable() {
+  return NextResponse.json(
+    { status: "error", database: "unavailable" },
+    { status: HTTP_SERVICE_UNAVAILABLE }
+  )
 }

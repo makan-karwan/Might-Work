@@ -7,17 +7,17 @@ Might Work Group Project
 **P4 Submission:** [Project Plan](docs/plan/P4.docx)
 
 **Alternative Formats Available:**
+
 - [P2 Markdown Version](docs/requirements/P2.md)
 - [P2 Detailed Requirements](docs/requirements/README.md)
 - [P3 Markdown Version](docs/plan/P3.md)
-- [P3 Detailed Requirements](docs/plan/P3.md)
 - [P4 Markdown Version](docs/plan/P4.md)
-- [P4 Detailed Requirements](docs/plan/P4.md)
 
 **Project Overview:**
 Rebaz is a collaborative travel planning and itinerary organizer web app.
 
-*Key Features:*
+_Key Features:_
+
 - Trip planning with transport/lodging
 - Real-time member collaboration
 - Conflict detection
@@ -86,9 +86,9 @@ Never edit a migration that has already been pushed; add a new one instead.
 **Using it in code**
 
 - Server Components, Server Actions and Route Handlers: `import { createClient } from "@/lib/supabase/server"`
-- Client Components: `import { createClient } from "@/lib/supabase/client"`
+- Client Components do not talk to Supabase directly; they use Server Actions (`apps/web/lib`) or the `/api` route handlers.
 
-Both clients act as the logged-in user, so row level security decides what they can see: a user
+The server client acts as the logged-in user, so row level security decides what they can see: a user
 can only read or change trips they are a member of (NFR-03). Create trips with
 `supabase.rpc("create_trip", ...)` and accept invitations with
 `supabase.rpc("accept_invitation", ...)`; the `trip_overview` view gives each trip's status.
@@ -128,16 +128,16 @@ else, set up custom SMTP (Project Settings > Authentication > SMTP).
 
 Trips and invitations (T3, issue #20), the itinerary (T4, issue #22) and expenses (T6, issue #24):
 
-| Page | What it shows |
-| --- | --- |
-| `/` | For visitors: search for a city before logging in (US-04). Anyone logged in goes to My trips |
-| `/trips` | My trips (US-08): every trip you belong to, and the invitations waiting for you (US-07) |
-| `/trips/new` | Create a trip (US-05), with the city search (US-04) |
-| `/trips/<id>` | Overview of one trip: its itinerary, and Invite members for the organizer (US-06) |
-| `/trips/<id>/itinerary` | The full itinerary, day by day (US-09 to US-14) |
-| `/trips/<id>/expenses` | Record shared expenses (US-17) and see who owes whom (US-18) |
-| `/invitations` | Your invitations. The invitation email leads here, and new users choose a name and password first |
-| `/invitations/<id>` | One invitation, with Accept (US-07). This is the link people are sent |
+| Page                    | What it shows                                                                                     |
+| ----------------------- | ------------------------------------------------------------------------------------------------- |
+| `/`                     | For visitors: search for a city before logging in (US-04). Anyone logged in goes to My trips      |
+| `/trips`                | My trips (US-08): every trip you belong to, and the invitations waiting for you (US-07)           |
+| `/trips/new`            | Create a trip (US-05), with the city search (US-04)                                               |
+| `/trips/<id>`           | Overview of one trip: its itinerary, and Invite members for the organizer (US-06)                 |
+| `/trips/<id>/itinerary` | The full itinerary, day by day (US-09 to US-14)                                                   |
+| `/trips/<id>/expenses`  | Record shared expenses (US-17) and see who owes whom (US-18)                                      |
+| `/invitations`          | Your invitations. The invitation email leads here, and new users choose a name and password first |
+| `/invitations/<id>`     | One invitation, with Accept (US-07). This is the link people are sent                             |
 
 On every other page, anyone who is not logged in is sent to `/accounts?next=<page>`. After logging in
 or registering, the accounts page goes to `safeNextPath(next)` from `apps/web/lib/paths.ts`, so people

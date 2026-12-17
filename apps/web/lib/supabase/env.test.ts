@@ -24,6 +24,8 @@ describe("getSupabaseEnv", () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", URL)
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "")
 
-    expect(() => getSupabaseEnv()).toThrow(/NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY/)
+    expect(() => getSupabaseEnv()).toThrow(
+      /NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY/
+    )
   })
 })

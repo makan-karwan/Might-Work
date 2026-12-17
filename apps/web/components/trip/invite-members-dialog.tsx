@@ -88,10 +88,7 @@ export function InviteMembersDialog({
                     className="px-0"
                   >
                     <ItemMedia variant="icon">
-                      <MailIcon
-                        className="text-muted-foreground"
-                        aria-hidden
-                      />
+                      <MailIcon className="text-muted-foreground" aria-hidden />
                     </ItemMedia>
                     <ItemContent className="min-w-0">
                       <ItemTitle className="max-w-full text-sm font-medium tracking-normal normal-case">
