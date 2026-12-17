@@ -90,13 +90,13 @@ describe("trip expenses page data", () => {
     expect(data.expenses).toEqual([DINNER])
   })
 
-  it("returns only member ids and names in stable order", async () => {
+  it("returns only member ids, names and join times in stable order", async () => {
     const data = await loadPage()
 
     expect(data.members).toEqual([
-      { id: "a", name: "A" },
-      { id: "b", name: "B" },
-      { id: "c", name: "C" },
+      { id: "a", name: "A", joinedAt: JOINED_AT },
+      { id: "b", name: "B", joinedAt: JOINED_AT },
+      { id: "c", name: "C", joinedAt: JOINED_AT },
     ])
     expect(JSON.stringify(data)).not.toContain("@example.test")
   })
@@ -244,6 +244,28 @@ describe("trip expenses page data", () => {
     expect(data.formerMembers).toEqual([{ id: "fay", name: "Former member" }])
   })
 
+  it("charges a member who joined after an expense nothing for it", async () => {
+    vi.mocked(getTrip).mockResolvedValue({
+      ok: true,
+      data: {
+        ...TRIP,
+        members: TRIP.members.map((member) =>
+          member.id === "c"
+            ? { ...member, joinedAt: "2026-12-21T10:00:00Z" }
+            : member
+        ),
+      },
+    })
+    const data = await loadPage()
+
+    expect(data.balances).toEqual([
+      { userId: "a", balance: 45 },
+      { userId: "b", balance: -45 },
+      { userId: "c", balance: 0 },
+    ])
+    expect(data.settlements).toEqual([{ from: "b", to: "a", amount: 45 }])
+  })
+
   describe("after a live refresh", () => {
     it("turns a payer who just left into an information-only line", async () => {
       const data = await loadPage()
@@ -303,7 +325,7 @@ describe("trip expenses page data", () => {
 
       const refreshed = summarizeExpenses(data.expenses, [
         ...data.members,
-        { id: "fay", name: "Fay" },
+        { id: "fay", name: "Fay", joinedAt: JOINED_AT },
       ])
 
       expect(refreshed.hasFormerPayer).toBe(false)

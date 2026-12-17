@@ -115,9 +115,9 @@ describe("upsertExpenseInList, sortMembersForDisplay and deriveLiveTripStatus", 
         { id: "b", name: "Bob", joinedAt: "2026-12-01T10:00:00Z" },
       ])
     ).toEqual([
-      { id: "a", name: "Alice" },
-      { id: "b", name: "Bob" },
-      { id: "c", name: "Carol" },
+      { id: "a", name: "Alice", joinedAt: "2026-12-01T09:00:00Z" },
+      { id: "b", name: "Bob", joinedAt: "2026-12-01T10:00:00Z" },
+      { id: "c", name: "Carol", joinedAt: "2026-12-01T10:00:00Z" },
     ])
   })
 

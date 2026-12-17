@@ -31,11 +31,15 @@ export function formatAmount(amount: number): string {
   return amount.toFixed(DECIMAL_PLACES)
 }
 
-// Each current member's share of a new expense, in the same cents allocation as the balances.
-// Nobody paid yet, so the line that credits the payer is left out.
+// Each current member's share of a new expense, in the same cents allocation as the balances. A new
+// expense is recorded now, so every current member shares it. Nobody paid yet, so the line that
+// credits the payer is left out.
 export function previewShares(amount: number, memberIds: string[]): number[] {
   return (
-    computeBalances([{ amount, payerId: null }], memberIds)
+    computeBalances(
+      [{ amount, payerId: null }],
+      memberIds.map((id) => ({ id }))
+    )
       .filter((balance) => !balance.former)
       // "|| 0" turns the -0 of an empty share into 0.
       .map((balance) => -balance.balance || 0)

@@ -16,8 +16,8 @@ select bag_eq(
      where pronamespace = 'public'::regnamespace and proname <> 'rls_auto_enable' $$,
   array['accept_invitation', 'check_item_date', 'create_trip', 'delete_account', 'delete_trip',
         'handle_new_user', 'health_check', 'invite_to_trip', 'is_trip_member', 'is_trip_organizer',
-        'leave_trip', 'log_trip_change', 'my_invitations', 'search_cities', 'set_updated_at',
-        'shares_trip_with', 'is_email_confirmed'],
+        'leave_trip', 'log_trip_change', 'my_invitations', 'search_cities', 'set_expense_created_at',
+        'set_updated_at', 'shares_trip_with', 'is_email_confirmed'],
   'The public schema has exactly the expected functions'
 );
 
@@ -52,7 +52,8 @@ select is_empty(
 select is_empty(
   $$ select p.proname from pg_proc p
      where p.pronamespace = 'public'::regnamespace
-       and p.proname in ('check_item_date', 'handle_new_user', 'log_trip_change', 'set_updated_at')
+       and p.proname in ('check_item_date', 'handle_new_user', 'log_trip_change', 'set_expense_created_at',
+                       'set_updated_at')
        and has_function_privilege('authenticated', p.oid, 'execute') $$,
   'Logged-in users cannot call the trigger functions directly'
 );
