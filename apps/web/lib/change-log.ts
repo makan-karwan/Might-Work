@@ -9,8 +9,11 @@ import { requireTripMember } from "@/lib/trip-access"
 
 export type ChangeLogAction =
   | "trip_created"
+  | "trip_edited"
   | "member_invited"
+  | "invitation_withdrawn"
   | "member_joined"
+  | "member_left"
   | "item_added"
   | "item_edited"
   | "item_deleted"
