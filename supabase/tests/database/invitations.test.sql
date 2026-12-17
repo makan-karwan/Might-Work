@@ -2,7 +2,7 @@
 begin;
 \ir _setup.psql
 
-select plan(32);
+select plan(43);
 
 -- Sending invitations
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000a', 'alice@example.com');
@@ -166,6 +166,82 @@ select results_eq(
   $$ select count(*)::int from public.trip_members where user_id = '00000000-0000-0000-0000-00000000000c' $$,
   array[1],
   'Accepting twice does not add the member twice'
+);
+
+-- Carol leaves the trip; the accepted invitation no longer lets her back in.
+select lives_ok(
+  $$ select public.leave_trip('10000000-0000-0000-0000-000000000001') $$,
+  'A member can leave the trip'
+);
+select throws_ok(
+  $$ select public.accept_invitation('20000000-0000-0000-0000-000000000001') $$,
+  'P0002', 'Invitation not found',
+  'An accepted invitation cannot be used to rejoin after leaving'
+);
+-- Checked as Alice: Carol can no longer see the trip's members, so an empty result as Carol proves nothing.
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000a', 'alice@example.com');
+select is_empty(
+  $$ select * from public.trip_members where user_id = '00000000-0000-0000-0000-00000000000c' $$,
+  'Someone who left stays out of the trip'
+);
+select results_eq(
+  $$ select count(*)::int from public.change_log where action = 'member_joined'
+       and user_id = '00000000-0000-0000-0000-00000000000c' $$,
+  array[1],
+  'No second "joined the trip" entry is logged'
+);
+
+-- Defence in depth (NFR-03): an account whose email address is not confirmed in auth.users cannot
+-- use invitations sent to that address. The main protection is the Auth setting "Confirm email",
+-- which keeps unconfirmed accounts from logging in at all.
+select pg_temp.act_as_admin();
+insert into auth.users (id, email, raw_user_meta_data, aud, role) values
+  ('00000000-0000-0000-0000-0000000000f1', 'mallory@example.com', '{"name": "Mallory"}', 'authenticated', 'authenticated');
+insert into public.invitations (id, trip_id, email, invited_by) values (
+  '20000000-0000-0000-0000-000000000002',
+  '10000000-0000-0000-0000-000000000001',
+  'mallory@example.com',
+  '00000000-0000-0000-0000-00000000000a'
+);
+
+select pg_temp.act_as('00000000-0000-0000-0000-0000000000f1', 'mallory@example.com');
+select is_empty(
+  'select * from public.invitations',
+  'An unconfirmed email address does not see the invitation sent to it'
+);
+select is_empty(
+  'select * from public.my_invitations()',
+  'An unconfirmed email address has no invitations listed'
+);
+select is_empty(
+  $$ select * from public.my_invitations('20000000-0000-0000-0000-000000000002') $$,
+  'An unconfirmed email address cannot open the invitation from its link'
+);
+select throws_ok(
+  $$ select public.accept_invitation('20000000-0000-0000-0000-000000000002') $$,
+  'P0002', 'Invitation not found',
+  'An unconfirmed email address cannot accept the invitation'
+);
+
+-- Once the address is confirmed, for example by following the link in the email, it works.
+select pg_temp.act_as_admin();
+update auth.users set email_confirmed_at = now() where id = '00000000-0000-0000-0000-0000000000f1';
+
+select pg_temp.act_as('00000000-0000-0000-0000-0000000000f1', 'mallory@example.com');
+select results_eq(
+  'select email from public.invitations',
+  array['mallory@example.com'],
+  'A confirmed email address sees the invitation sent to it'
+);
+select results_eq(
+  'select id from public.my_invitations()',
+  array['20000000-0000-0000-0000-000000000002'::uuid],
+  'A confirmed email address has the invitation listed'
+);
+select is(
+  public.accept_invitation('20000000-0000-0000-0000-000000000002'),
+  '10000000-0000-0000-0000-000000000001'::uuid,
+  'A confirmed email address can accept the invitation'
 );
 
 -- Withdrawing
