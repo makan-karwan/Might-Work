@@ -229,6 +229,25 @@ describe("tripChangesUrl and pollTripChangesOnce", () => {
     expect(tripChangesUrl(TRIP_ID, 42)).toBe(
       `/api/trips/${TRIP_ID}/changes?after=42`
     )
+    expect(tripChangesUrl(TRIP_ID, 42, [])).toBe(
+      `/api/trips/${TRIP_ID}/changes?after=42`
+    )
+    expect(tripChangesUrl(TRIP_ID, 42, [40, 42])).toBe(
+      `/api/trips/${TRIP_ID}/changes?after=42&seen=40,42`
+    )
+  })
+
+  it("sends the handled ids back with the cursor", async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse({ cursor: 42, seen: [41, 42] }))
+
+    await pollTripChangesOnce(TRIP_ID, 42, fetchMock, [41, 42])
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      `/api/trips/${TRIP_ID}/changes?after=42&seen=41,42`,
+      { cache: "no-store" }
+    )
   })
 
   it("returns monotonic cursor updates on valid responses", async () => {
@@ -361,6 +380,30 @@ describe("startTripChangesPoller", () => {
     await vi.advanceTimersByTimeAsync(LIVE_REFRESH_INTERVAL_MS * 2)
     expect(fetchMock).toHaveBeenCalledTimes(4)
     stop()
+  })
+
+  it("sends back the ids it has handled, and drops invalid ones", async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse({ cursor: 42, seen: [40, 42, -1, 1.5] }))
+      .mockResolvedValueOnce(jsonResponse({ cursor: 42, seen: "oops" }))
+      .mockResolvedValueOnce(jsonResponse({ cursor: 42 }))
+
+    const stop = startTripChangesPoller({
+      tripId: TRIP_ID,
+      initialCursor: 42,
+      fetchImpl: fetchMock,
+      onChanges: vi.fn(),
+    })
+    await vi.advanceTimersByTimeAsync(LIVE_REFRESH_INTERVAL_MS * 3)
+    stop()
+
+    const urls = fetchMock.mock.calls.map(([url]) => url)
+    expect(urls).toEqual([
+      `/api/trips/${TRIP_ID}/changes?after=42`,
+      `/api/trips/${TRIP_ID}/changes?after=42&seen=40,42`,
+      `/api/trips/${TRIP_ID}/changes?after=42`,
+    ])
   })
 
   it("waits 5 seconds when initialCursor is provided and ignores in-flight responses after stop", async () => {

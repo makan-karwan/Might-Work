@@ -134,10 +134,25 @@ export function applyLiveTripChanges(
   }
 }
 
-// Builds the URL for GET /api/trips/<tripId>/changes with an optional `after` cursor.
-export function tripChangesUrl(tripId: string, cursor?: number): string {
+// Builds the URL for GET /api/trips/<tripId>/changes with an optional `after` cursor and the
+// `seen` ids from the previous response.
+export function tripChangesUrl(
+  tripId: string,
+  cursor?: number,
+  seen: readonly number[] = []
+): string {
   const base = `/api/trips/${encodeURIComponent(tripId)}/changes`
-  return cursor === undefined ? base : `${base}?after=${cursor}`
+  if (cursor === undefined) return base
+  return seen.length === 0
+    ? `${base}?after=${cursor}`
+    : `${base}?after=${cursor}&seen=${seen.join(",")}`
+}
+
+// The `seen` ids of a response that are safe to send back (anything else is dropped).
+function seenIdsOf(changes: TripChanges): number[] {
+  return Array.isArray(changes.seen)
+    ? changes.seen.filter((id) => Number.isSafeInteger(id) && id >= 0)
+    : []
 }
 
 // Classifies terminal HTTP auth/access statuses that should stop polling.
@@ -156,14 +171,16 @@ function hasValidCursor(payload: unknown): payload is TripChanges {
   return typeof cursor === "number" && Number.isSafeInteger(cursor) && cursor >= 0
 }
 
-// Performs a single non-cached poll of GET /api/trips/<tripId>/changes.
+// Performs a single non-cached poll of GET /api/trips/<tripId>/changes. `seen` is the `seen` of
+// the previous response, so changes that were already handled are not reported again.
 export async function pollTripChangesOnce(
   tripId: string,
   cursor: number | undefined,
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: typeof fetch = fetch,
+  seen: readonly number[] = []
 ): Promise<TripPollOutcome> {
   try {
-    const response = await fetchImpl(tripChangesUrl(tripId, cursor), {
+    const response = await fetchImpl(tripChangesUrl(tripId, cursor, seen), {
       cache: "no-store",
     })
 
@@ -236,6 +253,8 @@ export function startTripChangesPoller({
 }: TripPollerOptions): () => void {
   let active = true
   let cursor = initialCursor
+  // Recent log entries already handled; sent back so they are not reported again.
+  let seen: number[] = []
   let timer: ReturnType<typeof setTimeout> | undefined
 
   function scheduleNext() {
@@ -246,7 +265,7 @@ export function startTripChangesPoller({
 
   async function tick() {
     const hadCursor = cursor !== undefined
-    const outcome = await pollTripChangesOnce(tripId, cursor, fetchImpl)
+    const outcome = await pollTripChangesOnce(tripId, cursor, fetchImpl, seen)
     if (!active) return
 
     if (outcome.kind === "stopped") {
@@ -262,6 +281,7 @@ export function startTripChangesPoller({
     }
 
     cursor = outcome.cursor
+    seen = seenIdsOf(outcome.changes)
     onStateChange?.({ status: "live" })
     if (hadCursor) onChanges(outcome.changes)
     scheduleNext()
