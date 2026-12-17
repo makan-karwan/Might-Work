@@ -168,8 +168,9 @@ select results_eq(
   'Accepting twice does not add the member twice'
 );
 
--- An account whose email address is not confirmed cannot use invitations sent to that address
--- (NFR-03): anyone could otherwise register an address they do not own.
+-- Defence in depth (NFR-03): an account whose email address is not confirmed in auth.users cannot
+-- use invitations sent to that address. The main protection is the Auth setting "Confirm email",
+-- which keeps unconfirmed accounts from logging in at all.
 select pg_temp.act_as_admin();
 insert into auth.users (id, email, raw_user_meta_data, aud, role) values
   ('00000000-0000-0000-0000-0000000000f1', 'mallory@example.com', '{"name": "Mallory"}', 'authenticated', 'authenticated');

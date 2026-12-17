@@ -15,9 +15,9 @@ select bag_eq(
   $$ select proname::text from pg_proc
      where pronamespace = 'public'::regnamespace and proname <> 'rls_auto_enable' $$,
   array['accept_invitation', 'check_item_date', 'create_trip', 'delete_account', 'delete_trip',
-        'handle_new_user', 'health_check', 'invite_to_trip', 'is_email_confirmed', 'is_trip_member',
-        'is_trip_organizer', 'leave_trip', 'log_trip_change', 'my_invitations', 'search_cities', 'set_updated_at',
-        'shares_trip_with'],
+        'handle_new_user', 'health_check', 'invite_to_trip', 'is_trip_member', 'is_trip_organizer',
+        'leave_trip', 'log_trip_change', 'my_invitations', 'search_cities', 'set_updated_at',
+        'shares_trip_with', 'is_email_confirmed'],
   'The public schema has exactly the expected functions'
 );
 

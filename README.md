@@ -112,11 +112,16 @@ them back to the page they came from, such as an invitation. Supabase only sends
 it knows, so add the app's address to Authentication > URL Configuration > Redirect URLs, with `/**`
 at the end (for example `https://app.example.com/**`).
 
-Invitations can only be seen and accepted by someone with a confirmed email address, so
-Authentication > Sign In / Providers > Email > "Confirm email" must stay on, and
-`supabase/config.jsonc` has `enable_confirmations: true` to match. On a local Supabase stack
-(`supabase start`), emails are not sent: open the email testing server at <http://127.0.0.1:54324>
-to find the confirmation link.
+Keep Authentication > Sign In / Providers > Email > "Confirm email" on, and
+`supabase/config.jsonc` has `enable_confirmations: true` to match. With it off, Supabase treats every
+new sign-up as confirmed, so anyone could register an address they do not own and take over its
+invitations (NFR-03). The database also only shows and accepts invitations for confirmed addresses,
+but that is a second line of defence and does not help when the setting is off.
+
+On a local Supabase stack (`supabase start`), emails are not sent: open the email testing server at
+<http://127.0.0.1:54324> to find the confirmation link. The local auth server may also apply the
+`rate_limit.email_sent` limit in `config.jsonc` (2 per hour), so registering several accounts in a
+row can fail with "email rate limit exceeded": wait, or restart the local stack.
 
 Supabase's built-in email service only delivers to the project team's addresses. To email anyone
 else, set up custom SMTP (Project Settings > Authentication > SMTP).

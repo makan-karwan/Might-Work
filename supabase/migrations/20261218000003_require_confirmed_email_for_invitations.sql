@@ -1,10 +1,14 @@
--- Issue #112: invitations are matched on the email in the login token, so they must only be
--- visible to, and accepted by, someone who has confirmed that email address. Otherwise anyone
--- could register an address they do not own and take over its invitations (NFR-03).
--- People invited by email confirm their address when they follow the link in the invitation email.
+-- Issue #112: invitations are matched on the email in the login token. The real protection against
+-- someone registering an address they do not own (NFR-03) is the Supabase Auth setting "Confirm
+-- email": with it off, Auth marks every new sign-up as confirmed and logs it in straight away; with
+-- it on, an unconfirmed account cannot log in at all. config.jsonc now turns it on, and the hosted
+-- project's setting must match.
+-- As a second line of defence, invitations are also only visible to, and accepted by, a user whose
+-- email is confirmed in auth.users. This does not help when "Confirm email" is off. People invited
+-- by email confirm their address when they follow the link in the invitation email.
 
--- Whether the logged-in user has confirmed their email address. A security definer function,
--- because logged-in users cannot read auth.users.
+-- Whether the logged-in user has confirmed their email address (defence in depth, see above). A
+-- security definer function, because logged-in users cannot read auth.users.
 create function public.is_email_confirmed()
 returns boolean
 language sql
@@ -27,7 +31,7 @@ alter policy "Members and invitee read invitations" on public.invitations
     public.is_trip_member(trip_id)
     or (
       email = lower((select auth.jwt()) ->> 'email')
-      and public.is_email_confirmed()
+      and (select public.is_email_confirmed())
     )
   );
 
