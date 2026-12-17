@@ -78,11 +78,11 @@ function submitButton() {
 }
 
 // Submit valid fields through the form, leaving authentication timing to the test.
-async function submit() {
+async function submit(password = "example-password") {
   act(() => {
     if (container.querySelector("#name")) fill("name", "Sara")
     fill("email", "sara@example.com")
-    fill("password", "example-password")
+    fill("password", password)
   })
   await act(async () => {
     submitButton().click()
@@ -261,5 +261,40 @@ describe("Accounts page", () => {
     expect(switchButton().disabled).toBe(true)
     expect(submitButton().disabled).toBe(true)
     expect(register).not.toHaveBeenCalled()
+  })
+
+  it.each([6, 7, 8, 9])(
+    "checks a %i-character password before registration",
+    async (length) => {
+      vi.mocked(register).mockResolvedValueOnce(
+        success({ needsConfirmation: true })
+      )
+      renderPage()
+      switchForm()
+      await submit("a".repeat(length))
+      expect(register).toHaveBeenCalledTimes(length < 8 ? 0 : 1)
+      const password = container.querySelector<HTMLInputElement>("#password")!
+      expect(password.minLength).toBe(8)
+      const hint = password.getAttribute("aria-describedby")
+      expect(document.getElementById(hint!)?.textContent).toContain(
+        "At least 8 characters"
+      )
+    }
+  )
+
+  it("allows a short login password after switching back from registration", async () => {
+    vi.mocked(logIn).mockResolvedValueOnce(success(null))
+    renderPage()
+    switchForm()
+    switchForm()
+    const password = container.querySelector("#password")!
+    expect(password.hasAttribute("minlength")).toBe(false)
+    expect(container.textContent).not.toContain("At least 8 characters")
+    await submit("short")
+    expect(logIn).toHaveBeenCalledExactlyOnceWith({
+      email: "sara@example.com",
+      password: "short",
+    })
+    expect(push).toHaveBeenCalledExactlyOnceWith("/trips")
   })
 })
