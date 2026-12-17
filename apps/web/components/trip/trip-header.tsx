@@ -13,6 +13,7 @@ import {
   DestinationCover,
 } from "@/components/destination-cover"
 import { MemberAvatar } from "@/components/member-avatar"
+import { photoCredit } from "@/components/photo-credit"
 import { TripStatusBadge } from "@/components/trip-status-badge"
 import { formatDateRange, tripLengthInDays } from "@/lib/dates"
 import { countLabel } from "@/lib/trip-display"
@@ -32,16 +33,11 @@ export function TripHeader({ trip }: { trip: TripDetails }) {
       city={trip.city}
       imageUrl={trip.imageUrl}
       attribution={
-        trip.imageCredit &&
-        trip.imageSourceUrl && (
-          <a
-            href={trip.imageSourceUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="max-w-full self-end text-xs break-words underline underline-offset-2"
-          >
-            Photo: {trip.imageCredit}
-          </a>
+        trip.imageSourceUrl?.trim() &&
+        photoCredit(
+          trip.imageCredit,
+          "max-w-full self-end",
+          trip.imageSourceUrl
         )
       }
       muted={trip.status === "completed"}
