@@ -84,7 +84,7 @@ Never edit a migration that has already been pushed; add a new one instead.
 **Using it in code**
 
 - Server Components, Server Actions and Route Handlers: `import { createClient } from "@/lib/supabase/server"`
-- Client Components do not talk to Supabase directly; they call the `/api` route handlers (for example the live updates endpoint).
+- Client Components do not talk to Supabase directly; they use Server Actions (`apps/web/lib`) or the `/api` route handlers.
 
 The server client acts as the logged-in user, so row level security decides what they can see: a user
 can only read or change trips they are a member of (NFR-03). Create trips with

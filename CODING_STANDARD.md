@@ -12,4 +12,4 @@
 - One new branch per feature or fix: `feature/<short-name>` or `fix/<short-name>`
 - Commit messages start with an imperative verb: `Add`, `Fix`, `Update`
 - Merge into `main` only through a peer-reviewed pull request
-- All CI checks (lint, Prettier formatting (`pnpm format:check`), type-check, 100% unit-test coverage on `apps/web/lib`, `apps/web/app/api` and `proxy.ts`, pgTAP database tests, and production build) must pass before a PR is merged
+- All CI checks (lint, Prettier formatting (`pnpm format:check`; `pnpm format` fixes it), type-check, 100% unit-test coverage on `apps/web/lib`, `apps/web/app/api` and `proxy.ts`, pgTAP database tests, and production build) must pass before a PR is merged
