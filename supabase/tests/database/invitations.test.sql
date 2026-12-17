@@ -178,11 +178,12 @@ select throws_ok(
   'P0002', 'Invitation not found',
   'An accepted invitation cannot be used to rejoin after leaving'
 );
+-- Checked as Alice: Carol can no longer see the trip's members, so an empty result as Carol proves nothing.
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000a', 'alice@example.com');
 select is_empty(
   $$ select * from public.trip_members where user_id = '00000000-0000-0000-0000-00000000000c' $$,
   'Someone who left stays out of the trip'
 );
-select pg_temp.act_as('00000000-0000-0000-0000-00000000000a', 'alice@example.com');
 select results_eq(
   $$ select count(*)::int from public.change_log where action = 'member_joined'
        and user_id = '00000000-0000-0000-0000-00000000000c' $$,
