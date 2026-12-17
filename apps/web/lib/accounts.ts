@@ -14,7 +14,7 @@ import { createClient } from "@/lib/supabase/server"
 // their name and password (see finishInvitedSignUp).
 export type CurrentUser = { id: string; name: string; email: string; needsSetup: boolean }
 
-const MIN_PASSWORD_LENGTH = 6
+const MIN_PASSWORD_LENGTH = 8
 const MAX_NAME_LENGTH = 100
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const EMAIL_TAKEN = "An account with this email already exists."
@@ -83,10 +83,10 @@ export async function logIn(input: { email: string; password: string }): Promise
   return success(null)
 }
 
-// US-02: log out.
+// US-02: log out. Only this browser's session ends; the user stays logged in on other devices.
 export async function logOut(): Promise<Result> {
   const supabase = await createClient()
-  const { error } = await supabase.auth.signOut()
+  const { error } = await supabase.auth.signOut({ scope: "local" })
   return error ? unexpectedError(error) : success(null)
 }
 

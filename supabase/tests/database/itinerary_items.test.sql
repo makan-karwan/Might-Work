@@ -2,7 +2,7 @@
 begin;
 \ir _setup.psql
 
-select plan(36);
+select plan(46);
 
 -- Adding
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000b', 'bob@example.com');
@@ -49,6 +49,64 @@ select throws_ok(
   '23514', null,
   'An item needs a title'
 );
+
+-- Limits on the free text (issue #116)
+select throws_ok(
+  $$ insert into public.itinerary_items (trip_id, kind, title, item_date, start_time, end_time, location)
+     values ('10000000-0000-0000-0000-000000000001', 'activity', 'Limits', current_date + 31, '10:00', '11:00', repeat('x', 201)) $$,
+  '23514', null,
+  'A location cannot be longer than 200 characters'
+);
+select lives_ok(
+  $$ insert into public.itinerary_items (trip_id, kind, title, item_date, start_time, end_time, location)
+     values ('10000000-0000-0000-0000-000000000001', 'activity', 'Limits', current_date + 31, '10:00', '11:00', repeat('x', 200)) $$,
+  'A location of 200 characters is allowed'
+);
+select throws_ok(
+  $$ insert into public.itinerary_items (trip_id, kind, title, item_date, start_time, end_time, note)
+     values ('10000000-0000-0000-0000-000000000001', 'activity', 'Limits', current_date + 31, '10:00', '11:00', repeat('x', 2001)) $$,
+  '23514', null,
+  'A note cannot be longer than 2000 characters'
+);
+select lives_ok(
+  $$ insert into public.itinerary_items (trip_id, kind, title, item_date, start_time, end_time, note)
+     values ('10000000-0000-0000-0000-000000000001', 'activity', 'Limits', current_date + 31, '10:00', '11:00', repeat('x', 2000)) $$,
+  'A note of 2000 characters is allowed'
+);
+select throws_ok(
+  $$ insert into public.itinerary_items (trip_id, kind, title, item_date, start_time, end_time, url)
+     values ('10000000-0000-0000-0000-000000000001', 'activity', 'Limits', current_date + 31, '10:00', '11:00', 'ftp://example.com/file') $$,
+  '23514', null,
+  'A link must start with http or https (ftp is refused)'
+);
+select throws_ok(
+  $$ insert into public.itinerary_items (trip_id, kind, title, item_date, start_time, end_time, url)
+     values ('10000000-0000-0000-0000-000000000001', 'activity', 'Limits', current_date + 31, '10:00', '11:00', 'javascript:alert(1)') $$,
+  '23514', null,
+  'A javascript: link is refused'
+);
+select throws_ok(
+  $$ insert into public.itinerary_items (trip_id, kind, title, item_date, start_time, end_time, url)
+     values ('10000000-0000-0000-0000-000000000001', 'activity', 'Limits', current_date + 31, '10:00', '11:00', 'https://example.com/' || repeat('x', 2029)) $$,
+  '23514', null,
+  'A link cannot be longer than 2048 characters'
+);
+select lives_ok(
+  $$ insert into public.itinerary_items (trip_id, kind, title, item_date, start_time, end_time, url)
+     values ('10000000-0000-0000-0000-000000000001', 'activity', 'Limits', current_date + 31, '10:00', '11:00', 'https://example.com/' || repeat('x', 2028)) $$,
+  'A link of 2048 characters is allowed'
+);
+select lives_ok(
+  $$ insert into public.itinerary_items (trip_id, kind, title, item_date, start_time, end_time, url)
+     values ('10000000-0000-0000-0000-000000000001', 'activity', 'Limits', current_date + 31, '10:00', '11:00', 'HTTPS://Example.com/Booking') $$,
+  'The link scheme can be in capital letters'
+);
+select throws_ok(
+  $$ update public.itinerary_items set url = 'mailto:a@example.com' where id = '30000000-0000-0000-0000-000000000001' $$,
+  '23514', null,
+  'An edit cannot save a link that is not http or https'
+);
+delete from public.itinerary_items where title = 'Limits';
 
 -- Transport items keep their form of transport and route (issue #64).
 select lives_ok(

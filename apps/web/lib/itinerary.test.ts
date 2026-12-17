@@ -175,6 +175,8 @@ describe("addItem", () => {
     [{ ...flight, endTime: "06:00" }, "The end time must be after the start time."],
     [{ ...flight, endTime: "05:00" }, "The end time must be after the start time."],
     [{ ...flight, location: "x".repeat(201) }, "The location is too long."],
+    [{ ...flight, note: "x".repeat(2001) }, "The note is too long."],
+    [{ ...flight, url: `https://example.com/${"x".repeat(2040)}` }, "The web link is too long."],
     [{ ...flight, url: "javascript:alert(1)" }, "Enter a full web link, such as https://example.com."],
     [{ ...flight, url: "not a link" }, "Enter a full web link, such as https://example.com."],
     [{ ...flight, url: "https:example.org" }, "Enter a full web link, such as https://example.com."],
