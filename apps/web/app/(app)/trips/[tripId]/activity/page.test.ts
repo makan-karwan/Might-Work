@@ -27,8 +27,12 @@ const ENTRY: ChangeLogEntry = {
 
 // Resolve the server page before rendering its visible text.
 async function activityText() {
-  const page = await ActivityPage({ params: Promise.resolve({ tripId: TRIP_ID }) })
-  return renderToStaticMarkup(page).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ")
+  const page = await ActivityPage({
+    params: Promise.resolve({ tripId: TRIP_ID }),
+  })
+  return renderToStaticMarkup(page)
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
 }
 
 describe("Trip activity", () => {
@@ -52,7 +56,9 @@ describe("Trip activity", () => {
   })
 
   it("keeps the change visible after the user's account is deleted", async () => {
-    vi.mocked(listChangeLog).mockResolvedValueOnce(success([{ ...ENTRY, userName: null }]))
+    vi.mocked(listChangeLog).mockResolvedValueOnce(
+      success([{ ...ENTRY, userName: null }])
+    )
     expect(await activityText()).toContain("Deleted user added Museum")
   })
 

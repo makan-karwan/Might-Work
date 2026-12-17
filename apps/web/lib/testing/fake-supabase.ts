@@ -17,7 +17,9 @@ export function fakeQuery(result: QueryResult = { data: null, error: null }) {
         if (method === "calls") return calls
         return (...args: unknown[]) => {
           calls.push([method, args])
-          return method === "single" || method === "maybeSingle" ? settled : query
+          return method === "single" || method === "maybeSingle"
+            ? settled
+            : query
         }
       },
     }
@@ -47,7 +49,10 @@ export type FakeSupabase = {
 export function fakeSupabase(): FakeSupabase {
   return {
     from: vi.fn((_table: string) => fakeQuery()),
-    rpc: vi.fn(async (_fn: string, _args?: object) => ({ data: null, error: null }) as QueryResult),
+    rpc: vi.fn(
+      async (_fn: string, _args?: object) =>
+        ({ data: null, error: null }) as QueryResult
+    ),
     auth: {
       signUp: vi.fn(),
       signInWithPassword: vi.fn(),

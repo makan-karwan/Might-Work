@@ -25,7 +25,9 @@ beforeEach(() => {
 
 // Opens the link and gives back where it redirects to.
 async function open(query: string): Promise<string> {
-  const request = new NextRequest(`https://rebaz.test/api/auth/confirm?${query}`)
+  const request = new NextRequest(
+    `https://rebaz.test/api/auth/confirm?${query}`
+  )
   try {
     await GET(request)
   } catch (error) {
@@ -36,7 +38,9 @@ async function open(query: string): Promise<string> {
 
 describe("GET /api/auth/confirm", () => {
   it("logs the person in and sends them to the next page", async () => {
-    expect(await open("token_hash=abc&type=invite&next=/invitations")).toBe("redirect /invitations")
+    expect(await open("token_hash=abc&type=invite&next=/invitations")).toBe(
+      "redirect /invitations"
+    )
     expect(supabase.auth.verifyOtp).toHaveBeenCalledWith({
       type: "invite",
       token_hash: "abc",
@@ -57,8 +61,12 @@ describe("GET /api/auth/confirm", () => {
   ])("never leaves the site (next=%s)", async (next) => {
     const query = `next=${encodeURIComponent(next)}`
 
-    expect(await open(`token_hash=abc&type=invite&${query}`)).toBe("redirect /trips")
-    expect(await open(query)).toBe("redirect /accounts?next=%2Ftrips&error=link")
+    expect(await open(`token_hash=abc&type=invite&${query}`)).toBe(
+      "redirect /trips"
+    )
+    expect(await open(query)).toBe(
+      "redirect /accounts?next=%2Ftrips&error=link"
+    )
   })
 
   it("sends the person to log in when the link is invalid or expired", async () => {
@@ -69,18 +77,27 @@ describe("GET /api/auth/confirm", () => {
     )
   })
 
-  it.each(["type=invite", "token_hash=abc"])("rejects an incomplete link (%s)", async (query) => {
-    expect(await open(query)).toBe("redirect /accounts?next=%2Ftrips&error=link")
-    expect(supabase.auth.verifyOtp).not.toHaveBeenCalled()
-  })
+  it.each(["type=invite", "token_hash=abc"])(
+    "rejects an incomplete link (%s)",
+    async (query) => {
+      expect(await open(query)).toBe(
+        "redirect /accounts?next=%2Ftrips&error=link"
+      )
+      expect(supabase.auth.verifyOtp).not.toHaveBeenCalled()
+    }
+  )
 
   it("logs in someone who just confirmed their email and sends them to the next page", async () => {
-    expect(await open("next=%2Finvitations%2Fabc&code=xyz")).toBe("redirect /invitations/abc")
+    expect(await open("next=%2Finvitations%2Fabc&code=xyz")).toBe(
+      "redirect /invitations/abc"
+    )
     expect(supabase.auth.exchangeCodeForSession).toHaveBeenCalledWith("xyz")
   })
 
   it("asks them to log in, without an error, when they confirmed in another browser", async () => {
-    supabase.auth.exchangeCodeForSession.mockResolvedValue({ error: { message: "no verifier" } })
+    supabase.auth.exchangeCodeForSession.mockResolvedValue({
+      error: { message: "no verifier" },
+    })
 
     expect(await open("next=%2Finvitations%2Fabc&code=xyz")).toBe(
       "redirect /accounts?next=%2Finvitations%2Fabc"
@@ -88,7 +105,8 @@ describe("GET /api/auth/confirm", () => {
   })
 
   // What Supabase adds to the address when the link in the email has expired or was already used.
-  const USED_LINK = "error=access_denied&error_code=otp_expired&next=%2Finvitations%2Fabc"
+  const USED_LINK =
+    "error=access_denied&error_code=otp_expired&next=%2Finvitations%2Fabc"
 
   it("keeps the next page when the confirmation link has expired", async () => {
     expect(await open(USED_LINK)).toBe(
@@ -97,7 +115,10 @@ describe("GET /api/auth/confirm", () => {
   })
 
   it("goes on to the next page when a used link is opened by someone still logged in", async () => {
-    supabase.auth.getUser.mockResolvedValue({ data: { user: { id: "u1" } }, error: null })
+    supabase.auth.getUser.mockResolvedValue({
+      data: { user: { id: "u1" } },
+      error: null,
+    })
 
     expect(await open(USED_LINK)).toBe("redirect /invitations/abc")
   })

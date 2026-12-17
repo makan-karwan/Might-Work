@@ -161,7 +161,9 @@ function seenIdsOf(changes: TripChanges): number[] | undefined {
 // The `readAt` of a response if it is a usable time.
 function readAtOf(changes: TripChanges): number | undefined {
   const { readAt } = changes
-  return typeof readAt === "number" && Number.isSafeInteger(readAt) && readAt >= 0
+  return typeof readAt === "number" &&
+    Number.isSafeInteger(readAt) &&
+    readAt >= 0
     ? readAt
     : undefined
 }
@@ -179,7 +181,9 @@ function stoppedMessageForStatus(status: number): string | null {
 function hasValidCursor(payload: unknown): payload is TripChanges {
   if (!payload || typeof payload !== "object") return false
   const cursor = (payload as { cursor?: unknown }).cursor
-  return typeof cursor === "number" && Number.isSafeInteger(cursor) && cursor >= 0
+  return (
+    typeof cursor === "number" && Number.isSafeInteger(cursor) && cursor >= 0
+  )
 }
 
 // Performs a single non-cached poll of GET /api/trips/<tripId>/changes. `seen` and `since` are the
@@ -193,9 +197,12 @@ export async function pollTripChangesOnce(
   since?: number
 ): Promise<TripPollOutcome> {
   try {
-    const response = await fetchImpl(tripChangesUrl(tripId, cursor, seen, since), {
-      cache: "no-store",
-    })
+    const response = await fetchImpl(
+      tripChangesUrl(tripId, cursor, seen, since),
+      {
+        cache: "no-store",
+      }
+    )
 
     const stoppedMessage = stoppedMessageForStatus(response.status)
     if (stoppedMessage) return { kind: "stopped", message: stoppedMessage }
@@ -233,7 +240,10 @@ export async function pollMyTripsOnce(
     }
 
     const payload = (await response.json()) as Partial<MyTripsSnapshot>
-    if (!Array.isArray(payload?.trips) || !Array.isArray(payload?.invitations)) {
+    if (
+      !Array.isArray(payload?.trips) ||
+      !Array.isArray(payload?.invitations)
+    ) {
       return { kind: "retry", message: LIVE_RECONNECTING_MESSAGE }
     }
 

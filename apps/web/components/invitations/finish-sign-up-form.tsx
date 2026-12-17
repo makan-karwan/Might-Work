@@ -37,7 +37,9 @@ export function FinishSignUpForm() {
     event.preventDefault()
     setError(null)
     startSaving(async () => {
-      const result = await safeCall(() => finishInvitedSignUp({ name, password }))
+      const result = await safeCall(() =>
+        finishInvitedSignUp({ name, password })
+      )
       if (!result.ok) {
         setError(result.error)
         return
@@ -60,7 +62,9 @@ export function FinishSignUpForm() {
             value={name}
             onChange={(event) => setName(event.target.value)}
           />
-          <FieldDescription>Other members of your trips will see this name.</FieldDescription>
+          <FieldDescription>
+            Other members of your trips will see this name.
+          </FieldDescription>
         </Field>
         <Field>
           <FieldLabel htmlFor="new-password">Password</FieldLabel>
@@ -73,7 +77,9 @@ export function FinishSignUpForm() {
             value={password}
             onChange={(event) => setPassword(event.target.value)}
           />
-          <FieldDescription>At least {MIN_PASSWORD_LENGTH} characters.</FieldDescription>
+          <FieldDescription>
+            At least {MIN_PASSWORD_LENGTH} characters.
+          </FieldDescription>
         </Field>
         {error && (
           <Alert variant="destructive">

@@ -392,8 +392,12 @@ describe("startTripChangesPoller", () => {
       .mockResolvedValueOnce(
         jsonResponse({ cursor: 42, seen: [40, 42, -1, 1.5], readAt: 1000 })
       )
-      .mockResolvedValueOnce(jsonResponse({ cursor: 42, seen: [42], readAt: -5 }))
-      .mockResolvedValueOnce(jsonResponse({ cursor: 42, seen: "oops", readAt: "now" }))
+      .mockResolvedValueOnce(
+        jsonResponse({ cursor: 42, seen: [42], readAt: -5 })
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({ cursor: 42, seen: "oops", readAt: "now" })
+      )
       .mockResolvedValueOnce(jsonResponse({ cursor: 42 }))
 
     const stop = startTripChangesPoller({
@@ -418,9 +422,13 @@ describe("startTripChangesPoller", () => {
   it("keeps what it has handled across a failed check, so a long gap is still covered", async () => {
     const fetchMock = vi
       .fn<typeof fetch>()
-      .mockResolvedValueOnce(jsonResponse({ cursor: 42, seen: [42], readAt: 1000 }))
+      .mockResolvedValueOnce(
+        jsonResponse({ cursor: 42, seen: [42], readAt: 1000 })
+      )
       .mockResolvedValueOnce(jsonResponse({ error: "temp" }, 500))
-      .mockResolvedValueOnce(jsonResponse({ cursor: 42, seen: [42, 41], readAt: 90000 }))
+      .mockResolvedValueOnce(
+        jsonResponse({ cursor: 42, seen: [42, 41], readAt: 90000 })
+      )
 
     const stop = startTripChangesPoller({
       tripId: TRIP_ID,

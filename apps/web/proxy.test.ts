@@ -18,14 +18,21 @@ describe("proxy", () => {
     expect(updateSession).toHaveBeenCalledWith(request)
   })
 
-  it.each(["/", "/trips/123", "/api/health", "/accounts"])("runs on page and API requests: %s", (url) => {
-    expect(unstable_doesMiddlewareMatch({ config, url })).toBe(true)
-  })
-
-  it.each(["/_next/static/chunk.js", "/_next/image", "/favicon.ico", "/logo.svg", "/photo.jpeg", "/pic.webp"])(
-    "skips static files: %s",
+  it.each(["/", "/trips/123", "/api/health", "/accounts"])(
+    "runs on page and API requests: %s",
     (url) => {
-      expect(unstable_doesMiddlewareMatch({ config, url })).toBe(false)
+      expect(unstable_doesMiddlewareMatch({ config, url })).toBe(true)
     }
   )
+
+  it.each([
+    "/_next/static/chunk.js",
+    "/_next/image",
+    "/favicon.ico",
+    "/logo.svg",
+    "/photo.jpeg",
+    "/pic.webp",
+  ])("skips static files: %s", (url) => {
+    expect(unstable_doesMiddlewareMatch({ config, url })).toBe(false)
+  })
 })

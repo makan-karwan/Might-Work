@@ -22,10 +22,19 @@ export function DestinationFinder() {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-2">
-        <label htmlFor="home-city" className="text-xs font-semibold tracking-wider uppercase">
+        <label
+          htmlFor="home-city"
+          className="text-xs font-semibold tracking-wider uppercase"
+        >
           Destination
         </label>
-        <CitySearch id="home-city" value={city} onChange={setCity} onNoMatch={ignore} onClose={ignore} />
+        <CitySearch
+          id="home-city"
+          value={city}
+          onChange={setCity}
+          onNoMatch={ignore}
+          onClose={ignore}
+        />
       </div>
 
       {city && (
@@ -34,7 +43,9 @@ export function DestinationFinder() {
           <div className="flex flex-wrap items-center justify-between gap-4 p-6">
             <div>
               <h2 className="text-2xl font-semibold">{city.city}</h2>
-              <p className="text-sm text-muted-foreground">{cityLocation(city)}</p>
+              <p className="text-sm text-muted-foreground">
+                {cityLocation(city)}
+              </p>
             </div>
             <Button asChild>
               <Link href={newTripPath(city.id)}>

@@ -27,9 +27,7 @@ type Props = {
 
 // Formats the heading count for incoming live changes.
 function formatUpdateHeading(count: number): string {
-  return count === SINGLE_UPDATE_COUNT
-    ? "1 new update"
-    : `${count} new updates`
+  return count === SINGLE_UPDATE_COUNT ? "1 new update" : `${count} new updates`
 }
 
 export function LiveActivityBar({

@@ -15,7 +15,13 @@ import {
 
 // Shown instead of a page that failed to load unexpectedly, for example when the database cannot
 // be reached. Messages the backend returns are shown on the pages themselves.
-export default function PageError({ error, retry }: { error: unknown; retry: () => void }) {
+export default function PageError({
+  error,
+  retry,
+}: {
+  error: unknown
+  retry: () => void
+}) {
   // Keep the details in the browser console for whoever is debugging.
   useEffect(() => {
     console.error(error)

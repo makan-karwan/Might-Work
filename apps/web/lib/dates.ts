@@ -22,7 +22,10 @@ export function earliestStartDate(now: Date = new Date()): string {
 // "YYYY-MM-DD" for a day picked in the calendar, in the person's own time zone.
 export function localDateToIso(date: Date): string {
   const year = String(date.getFullYear()).padStart(YEAR_DIGITS, "0")
-  const month = String(date.getMonth() + MONTH_OFFSET).padStart(MONTH_AND_DAY_DIGITS, "0")
+  const month = String(date.getMonth() + MONTH_OFFSET).padStart(
+    MONTH_AND_DAY_DIGITS,
+    "0"
+  )
   const day = String(date.getDate()).padStart(MONTH_AND_DAY_DIGITS, "0")
   return `${year}-${month}-${day}`
 }
@@ -74,7 +77,11 @@ export function formatInstantDate(instant: string, timeZone?: string): string {
 export function formatDateRange(startIso: string, endIso: string): string {
   const start = calendarDay(startIso)
   const end = calendarDay(endIso)
-  const endText = format(end, { day: "numeric", month: "short", year: "numeric" })
+  const endText = format(end, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  })
 
   if (startIso === endIso) return endText
   if (start.getUTCFullYear() !== end.getUTCFullYear()) {
@@ -88,5 +95,10 @@ export function formatDateRange(startIso: string, endIso: string): string {
 
 // How many days a trip lasts, counting both the first and the last day.
 export function tripLengthInDays(startIso: string, endIso: string): number {
-  return Math.round((calendarDay(endIso).getTime() - calendarDay(startIso).getTime()) / MS_PER_DAY) + 1
+  return (
+    Math.round(
+      (calendarDay(endIso).getTime() - calendarDay(startIso).getTime()) /
+        MS_PER_DAY
+    ) + 1
+  )
 }

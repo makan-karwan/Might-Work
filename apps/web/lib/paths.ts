@@ -15,7 +15,9 @@ const PARSE_BASE = "https://rebaz.invalid"
 
 // Create a trip, with the destination already filled in when a city was chosen (US-04, US-05).
 export function newTripPath(cityId: number | null): string {
-  return cityId === null ? NEW_TRIP_PATH : `${NEW_TRIP_PATH}?${CITY_PARAM}=${cityId}`
+  return cityId === null
+    ? NEW_TRIP_PATH
+    : `${NEW_TRIP_PATH}?${CITY_PARAM}=${cityId}`
 }
 
 // The city id in NEW_TRIP_PATH's ?city=, or null when it is missing or not a number.
@@ -89,7 +91,9 @@ export function safeNextPath(next: unknown): string {
   try {
     const url = new URL(next, PARSE_BASE)
     const path = `${url.pathname}${url.search}${url.hash}`
-    const staysOnSite = url.origin === PARSE_BASE && new URL(path, PARSE_BASE).origin === PARSE_BASE
+    const staysOnSite =
+      url.origin === PARSE_BASE &&
+      new URL(path, PARSE_BASE).origin === PARSE_BASE
     return staysOnSite ? path : MY_TRIPS_PATH
   } catch {
     return MY_TRIPS_PATH

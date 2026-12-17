@@ -20,10 +20,7 @@ import { TripHeader } from "@/components/trip/trip-header"
 import { useTripLiveUpdates } from "@/hooks/use-trip-live-updates"
 import { listTripInvitations, type TripInvitation } from "@/lib/invitations"
 import type { ItineraryItem } from "@/lib/itinerary"
-import {
-  applyLiveTripChanges,
-  deriveLiveTripStatus,
-} from "@/lib/live-updates"
+import { applyLiveTripChanges, deriveLiveTripStatus } from "@/lib/live-updates"
 import { itineraryPath } from "@/lib/paths"
 import type { Result } from "@/lib/result"
 import { safeCall } from "@/lib/safe-call"
@@ -67,9 +64,7 @@ export function TripOverviewLive({
     }
     if (changes.members || changes.invitations || changes.items) {
       const knownPending = invitations.ok ? invitations.data.length : undefined
-      setTrip((current) =>
-        applyLiveTripChanges(current, changes, knownPending)
-      )
+      setTrip((current) => applyLiveTripChanges(current, changes, knownPending))
     }
   }
 

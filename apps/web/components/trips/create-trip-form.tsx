@@ -37,7 +37,12 @@ import { createTrip } from "@/lib/trips"
 type FormField = keyof NewTripForm
 
 // The empty form, and every field marked as used (on submit, so every problem shows).
-const EMPTY_FORM: NewTripForm = { destination: null, startDate: "", endDate: "", title: "" }
+const EMPTY_FORM: NewTripForm = {
+  destination: null,
+  startDate: "",
+  endDate: "",
+  title: "",
+}
 const ALL_TOUCHED: Record<FormField, boolean> = {
   destination: true,
   startDate: true,
@@ -50,11 +55,20 @@ const ALL_TOUCHED: Record<FormField, boolean> = {
 // the new trip is then shown in My Trips with status Draft, and the creator is its organizer; the
 // confirmation offers to open it to invite people (US-06). `initialDestination` is the city someone
 // already chose on the home page.
-export function CreateTripForm({ initialDestination }: { initialDestination: City | null }) {
+export function CreateTripForm({
+  initialDestination,
+}: {
+  initialDestination: City | null
+}) {
   const router = useRouter()
   const [today] = useState(earliestStartDate)
-  const [form, setForm] = useState<NewTripForm>({ ...EMPTY_FORM, destination: initialDestination })
-  const [touched, setTouched] = useState<Partial<Record<FormField, boolean>>>({})
+  const [form, setForm] = useState<NewTripForm>({
+    ...EMPTY_FORM,
+    destination: initialDestination,
+  })
+  const [touched, setTouched] = useState<Partial<Record<FormField, boolean>>>(
+    {}
+  )
   const [noMatchFor, setNoMatchFor] = useState<string | null>(null)
   const [serverError, setServerError] = useState<string | null>(null)
   const [isSaving, startSaving] = useTransition()
@@ -106,7 +120,10 @@ export function CreateTripForm({ initialDestination }: { initialDestination: Cit
       }
       const tripId = result.data.id
       toast.success(`Trip to ${destination.city} created`, {
-        action: { label: "Invite people", onClick: () => router.push(tripPath(tripId)) },
+        action: {
+          label: "Invite people",
+          onClick: () => router.push(tripPath(tripId)),
+        },
       })
       router.push(MY_TRIPS_PATH)
     })
@@ -167,7 +184,7 @@ export function CreateTripForm({ initialDestination }: { initialDestination: Cit
         <Field data-invalid={!!titleError}>
           <FieldLabel htmlFor="title">
             Trip name
-            <span className="font-normal tracking-normal normal-case text-muted-foreground">
+            <span className="font-normal tracking-normal text-muted-foreground normal-case">
               (optional)
             </span>
           </FieldLabel>
@@ -193,13 +210,13 @@ export function CreateTripForm({ initialDestination }: { initialDestination: Cit
         <div className="flex flex-col gap-4">
           {hint && <FieldDescription>{hint}</FieldDescription>}
           <Field orientation="horizontal" className="justify-end">
-          <Button variant="outline" asChild>
-            <Link href={MY_TRIPS_PATH}>Cancel</Link>
-          </Button>
-          <Button type="submit" disabled={!canSubmit}>
-            {isSaving && <Spinner data-icon="inline-start" />}
-            Create trip
-          </Button>
+            <Button variant="outline" asChild>
+              <Link href={MY_TRIPS_PATH}>Cancel</Link>
+            </Button>
+            <Button type="submit" disabled={!canSubmit}>
+              {isSaving && <Spinner data-icon="inline-start" />}
+              Create trip
+            </Button>
           </Field>
         </div>
       </FieldGroup>

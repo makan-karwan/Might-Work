@@ -12,7 +12,10 @@ export async function GET() {
 
     if (error || data !== true) {
       // The details go to the server log: this route is public, so it only returns fixed values.
-      console.error("Health check failed:", error ?? `unexpected answer: ${String(data)}`)
+      console.error(
+        "Health check failed:",
+        error ?? `unexpected answer: ${String(data)}`
+      )
       return unavailable()
     }
 

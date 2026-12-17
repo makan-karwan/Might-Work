@@ -31,9 +31,9 @@ export default async function InvitationsPage() {
               Finish signing up
             </CardTitle>
             <CardDescription>
-              You were invited to plan a trip on Rebaz as {user.email}. Choose your name and a
-              password now: the link in the email only works once. Then you can accept the
-              invitation.
+              You were invited to plan a trip on Rebaz as {user.email}. Choose
+              your name and a password now: the link in the email only works
+              once. Then you can accept the invitation.
             </CardDescription>
           </CardHeader>
           <CardContent>

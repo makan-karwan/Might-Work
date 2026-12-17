@@ -101,7 +101,8 @@ export async function getTripChanges(
   // New to the page: past its cursor, or an older id that only just committed.
   const handled = new Set(seen)
   const fresh = entries.filter(
-    (entry) => entry.id > after || (seen !== undefined && !handled.has(entry.id))
+    (entry) =>
+      entry.id > after || (seen !== undefined && !handled.has(entry.id))
   )
   // Only entries the next check will read again need to be sent back.
   const nextFrom = readAt - LATE_COMMIT_WINDOW_MS

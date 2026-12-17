@@ -1,7 +1,8 @@
 // Which web links an itinerary item can have (US-14). The form, the item card and the server all use
 // this one check, so they always agree.
 
-export const INVALID_LINK = "Enter a full web link, such as https://example.com."
+export const INVALID_LINK =
+  "Enter a full web link, such as https://example.com."
 
 // new URL() quietly repairs "https:example.org", but a browser opens that as a page on our own site,
 // so the "//" and the start of a name have to be there. This also refuses "javascript:..." links.

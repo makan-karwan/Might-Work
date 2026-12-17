@@ -4,9 +4,12 @@ import type { City } from "@/lib/destinations"
 import type { TripStatus } from "@/lib/trips"
 
 // Show the region and country, omitting regions that repeat the city or country.
-export function cityLocation(city: Pick<City, "region" | "country"> & { city?: string }): string {
+export function cityLocation(
+  city: Pick<City, "region" | "country"> & { city?: string }
+): string {
   const region = city.region?.trim()
-  if (!region || region === city.city || region === city.country) return city.country
+  if (!region || region === city.city || region === city.country)
+    return city.country
 
   return `${region}, ${city.country}`
 }
@@ -41,7 +44,8 @@ const HASH_MULTIPLIER = 31
 // A small, stable number for a piece of text, so the same name always gets the same colour.
 function hash(text: string): number {
   let value = 0
-  for (const char of text) value = (value * HASH_MULTIPLIER + char.charCodeAt(0)) >>> 0
+  for (const char of text)
+    value = (value * HASH_MULTIPLIER + char.charCodeAt(0)) >>> 0
   return value
 }
 
@@ -68,6 +72,10 @@ export function initials(name: string): string {
 }
 
 // "1 member", "3 members", "0 items".
-export function countLabel(count: number, singular: string, plural = `${singular}s`): string {
+export function countLabel(
+  count: number,
+  singular: string,
+  plural = `${singular}s`
+): string {
   return `${count} ${count === 1 ? singular : plural}`
 }

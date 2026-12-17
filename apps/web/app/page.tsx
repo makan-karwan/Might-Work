@@ -29,9 +29,12 @@ export default async function HomePage() {
       </header>
       <main className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-8 px-4 py-12 md:py-20">
         <div className="flex flex-col gap-3">
-          <h1 className="text-4xl font-bold tracking-tight md:text-5xl">Where do you want to go?</h1>
+          <h1 className="text-4xl font-bold tracking-tight md:text-5xl">
+            Where do you want to go?
+          </h1>
           <p className="text-muted-foreground">
-            Find a city, then plan the trip together: one shared itinerary for the whole group.
+            Find a city, then plan the trip together: one shared itinerary for
+            the whole group.
           </p>
         </div>
         <DestinationFinder />

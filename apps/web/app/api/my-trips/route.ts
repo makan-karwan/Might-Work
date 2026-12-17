@@ -16,7 +16,8 @@ export async function GET() {
   ])
 
   if (!trips.ok) {
-    const status = trips.error === NOT_LOGGED_IN ? HTTP_UNAUTHORIZED : HTTP_ERROR
+    const status =
+      trips.error === NOT_LOGGED_IN ? HTTP_UNAUTHORIZED : HTTP_ERROR
     return NextResponse.json({ error: trips.error }, { status })
   }
 

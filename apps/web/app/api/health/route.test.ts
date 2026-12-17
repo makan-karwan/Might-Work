@@ -22,18 +22,29 @@ describe("GET /api/health", () => {
 
     expect(rpc).toHaveBeenCalledWith("health_check")
     expect(response.status).toBe(200)
-    expect(await response.json()).toEqual({ status: "ok", database: "connected" })
+    expect(await response.json()).toEqual({
+      status: "ok",
+      database: "connected",
+    })
   })
 
   it("reports 503 without the database error message, and logs it", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {})
-    rpc.mockResolvedValue({ data: null, error: { message: "connection refused" } })
+    rpc.mockResolvedValue({
+      data: null,
+      error: { message: "connection refused" },
+    })
 
     const response = await GET()
 
     expect(response.status).toBe(503)
-    expect(await response.json()).toEqual({ status: "error", database: "unavailable" })
-    expect(log).toHaveBeenCalledWith("Health check failed:", { message: "connection refused" })
+    expect(await response.json()).toEqual({
+      status: "error",
+      database: "unavailable",
+    })
+    expect(log).toHaveBeenCalledWith("Health check failed:", {
+      message: "connection refused",
+    })
   })
 
   it("reports 503 when the database gives an unexpected answer", async () => {
@@ -43,8 +54,14 @@ describe("GET /api/health", () => {
     const response = await GET()
 
     expect(response.status).toBe(503)
-    expect(await response.json()).toEqual({ status: "error", database: "unavailable" })
-    expect(log).toHaveBeenCalledWith("Health check failed:", "unexpected answer: false")
+    expect(await response.json()).toEqual({
+      status: "error",
+      database: "unavailable",
+    })
+    expect(log).toHaveBeenCalledWith(
+      "Health check failed:",
+      "unexpected answer: false"
+    )
   })
 
   it("reports 503 without the exception text when the client cannot be created", async () => {
@@ -55,7 +72,10 @@ describe("GET /api/health", () => {
     const response = await GET()
 
     expect(response.status).toBe(503)
-    expect(await response.json()).toEqual({ status: "error", database: "unavailable" })
+    expect(await response.json()).toEqual({
+      status: "error",
+      database: "unavailable",
+    })
     expect(log).toHaveBeenCalledWith("Health check failed:", failureToCreate)
   })
 
@@ -66,7 +86,10 @@ describe("GET /api/health", () => {
     const response = await GET()
 
     expect(response.status).toBe(503)
-    expect(await response.json()).toEqual({ status: "error", database: "unavailable" })
+    expect(await response.json()).toEqual({
+      status: "error",
+      database: "unavailable",
+    })
     expect(log).toHaveBeenCalledWith("Health check failed:", "boom")
   })
 })

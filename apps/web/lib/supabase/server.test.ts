@@ -4,7 +4,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { createClient } from "./server"
 
-vi.mock("@supabase/ssr", () => ({ createServerClient: vi.fn(() => ({ kind: "server-client" })) }))
+vi.mock("@supabase/ssr", () => ({
+  createServerClient: vi.fn(() => ({ kind: "server-client" })),
+}))
 vi.mock("next/headers", () => ({ cookies: vi.fn() }))
 
 const cookieStore = { getAll: vi.fn(), set: vi.fn() }
@@ -40,7 +42,9 @@ describe("createClient (server)", () => {
     cookieStore.getAll.mockReturnValue([{ name: "sb-token", value: "abc" }])
     await createClient()
 
-    expect(passedCookieMethods().getAll()).toEqual([{ name: "sb-token", value: "abc" }])
+    expect(passedCookieMethods().getAll()).toEqual([
+      { name: "sb-token", value: "abc" },
+    ])
   })
 
   it("writes refreshed session cookies", async () => {
@@ -60,12 +64,17 @@ describe("createClient (server)", () => {
 
   it("ignores the error Next.js throws when a Server Component tries to set cookies", async () => {
     cookieStore.set.mockImplementation(() => {
-      throw new Error("Cookies can only be modified in a Server Action or Route Handler")
+      throw new Error(
+        "Cookies can only be modified in a Server Action or Route Handler"
+      )
     })
     await createClient()
 
     expect(() =>
-      passedCookieMethods().setAll!([{ name: "a", value: "1", options: {} }], {})
+      passedCookieMethods().setAll!(
+        [{ name: "a", value: "1", options: {} }],
+        {}
+      )
     ).not.toThrow()
   })
 

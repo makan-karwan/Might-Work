@@ -2,7 +2,11 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { CircleAlertIcon, MailXIcon } from "lucide-react"
 
-import { Alert, AlertDescription, AlertTitle } from "@workspace/ui/components/alert"
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+} from "@workspace/ui/components/alert"
 import { Button } from "@workspace/ui/components/button"
 import {
   Empty,
@@ -52,7 +56,13 @@ export default async function InvitationPage({ params }: Props) {
 }
 
 // An invitation that was already accepted, or was sent to another email address (US-07).
-function NoLongerValid({ email, returnTo }: { email: string; returnTo: string }) {
+function NoLongerValid({
+  email,
+  returnTo,
+}: {
+  email: string
+  returnTo: string
+}) {
   return (
     <Empty className="max-w-lg flex-none border">
       <EmptyHeader>
@@ -63,8 +73,9 @@ function NoLongerValid({ email, returnTo }: { email: string; returnTo: string })
           Invitation no longer valid
         </EmptyTitle>
         <EmptyDescription>
-          It has already been accepted, or it was sent to a different email address. You&apos;re
-          logged in as <strong className="text-foreground">{email}</strong>.
+          It has already been accepted, or it was sent to a different email
+          address. You&apos;re logged in as{" "}
+          <strong className="text-foreground">{email}</strong>.
         </EmptyDescription>
       </EmptyHeader>
       <EmptyContent className="sm:flex-row sm:justify-center">

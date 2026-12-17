@@ -22,7 +22,8 @@ const COUNTRY_NAMES = { TR: "Türkiye" }
 
 async function download(file) {
   const response = await fetch(`${GEONAMES}/${file}`)
-  if (!response.ok) throw new Error(`Could not download ${file}: HTTP ${response.status}`)
+  if (!response.ok)
+    throw new Error(`Could not download ${file}: HTTP ${response.status}`)
   return Buffer.from(await response.arrayBuffer())
 }
 
@@ -35,7 +36,8 @@ function unzipSingleFile(zip) {
   const method = zip.readUInt16LE(entry + 10)
   const compressedSize = zip.readUInt32LE(entry + 20)
   const header = zip.readUInt32LE(entry + 42)
-  const start = header + 30 + zip.readUInt16LE(header + 26) + zip.readUInt16LE(header + 28)
+  const start =
+    header + 30 + zip.readUInt16LE(header + 26) + zip.readUInt16LE(header + 28)
   const data = zip.subarray(start, start + compressedSize)
   return method === 0 ? data : inflateRawSync(data)
 }
@@ -55,13 +57,20 @@ const withoutAccents = (name) => name.normalize("NFD").replace(/\p{M}/gu, "")
 const sql = (text) => (text ? `'${text.replaceAll("'", "''")}'` : "null")
 
 function cityRows(citiesText, admin1Text, countryText) {
-  const regions = new Map(records(admin1Text).map(([code, name]) => [code, name]))
+  const regions = new Map(
+    records(admin1Text).map(([code, name]) => [code, name])
+  )
   const countries = new Map(
-    records(countryText).map((fields) => [fields[0], COUNTRY_NAMES[fields[0]] ?? fields[4]])
+    records(countryText).map((fields) => [
+      fields[0],
+      COUNTRY_NAMES[fields[0]] ?? fields[4],
+    ])
   )
 
   return records(citiesText)
-    .filter((fields) => !SKIPPED_FEATURES.has(fields[7]) && countries.has(fields[8]))
+    .filter(
+      (fields) => !SKIPPED_FEATURES.has(fields[7]) && countries.has(fields[8])
+    )
     .map((fields) => ({
       geonamesId: Number(fields[0]),
       city: fields[1],
@@ -124,4 +133,6 @@ const now = timestamp.replace(/\D/g, "").slice(0, 14)
 const version = latest && latest >= now ? String(BigInt(latest) + 1n) : now
 const file = new URL(`${version}_import_world_cities.sql`, OUTPUT_DIR)
 writeFileSync(file, migration(rows, timestamp))
-console.log(`Wrote ${rows.length} cities to supabase/migrations/${version}_import_world_cities.sql`)
+console.log(
+  `Wrote ${rows.length} cities to supabase/migrations/${version}_import_world_cities.sql`
+)

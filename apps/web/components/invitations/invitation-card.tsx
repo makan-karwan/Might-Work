@@ -12,7 +12,10 @@ import {
 } from "@workspace/ui/components/card"
 import { cn } from "@workspace/ui/lib/utils"
 
-import { DESTINATION_FONT, DestinationCover } from "@/components/destination-cover"
+import {
+  DESTINATION_FONT,
+  DestinationCover,
+} from "@/components/destination-cover"
 import { AcceptInvitationButton } from "@/components/invitations/accept-invitation-button"
 import { formatDateRange, tripLengthInDays } from "@/lib/dates"
 import type { MyInvitation } from "@/lib/invitations"
@@ -25,8 +28,15 @@ export function InvitationCard({ invitation }: { invitation: MyInvitation }) {
 
   return (
     <Card className="w-full max-w-md gap-0 pt-0">
-      <DestinationCover city={invitation.city} className="h-40 px-(--card-spacing) py-6">
-        <p className={cn(DESTINATION_FONT, "text-5xl leading-none break-words")}>{invitation.city}</p>
+      <DestinationCover
+        city={invitation.city}
+        className="h-40 px-(--card-spacing) py-6"
+      >
+        <p
+          className={cn(DESTINATION_FONT, "text-5xl leading-none break-words")}
+        >
+          {invitation.city}
+        </p>
         <p className="mt-1 text-sm text-white/85">{invitation.country}</p>
       </DestinationCover>
       <CardHeader className="pt-(--card-spacing)">
@@ -34,14 +44,18 @@ export function InvitationCard({ invitation }: { invitation: MyInvitation }) {
           You&apos;re invited
         </CardTitle>
         <CardDescription>
-          {invitation.invitedByName ?? "Someone"} invited you to plan this trip together on Rebaz.
+          {invitation.invitedByName ?? "Someone"} invited you to plan this trip
+          together on Rebaz.
         </CardDescription>
       </CardHeader>
       <CardContent className="pt-6">
         <dl className="grid gap-3 text-sm">
           <div className="flex items-center gap-3">
             <dt>
-              <CalendarDaysIcon className="size-4 text-muted-foreground" aria-hidden />
+              <CalendarDaysIcon
+                className="size-4 text-muted-foreground"
+                aria-hidden
+              />
               <span className="sr-only">Dates</span>
             </dt>
             <dd>
@@ -59,7 +73,10 @@ export function InvitationCard({ invitation }: { invitation: MyInvitation }) {
         </dl>
       </CardContent>
       <CardFooter className="flex-col gap-2 pt-(--card-spacing)">
-        <AcceptInvitationButton invitationId={invitation.id} city={invitation.city} />
+        <AcceptInvitationButton
+          invitationId={invitation.id}
+          city={invitation.city}
+        />
         <Button variant="ghost" className="w-full" asChild>
           <Link href={MY_TRIPS_PATH}>Not now</Link>
         </Button>

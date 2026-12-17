@@ -7,7 +7,10 @@ describe("unexpectedError", () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {})
     const error = { message: "permission denied for table expenses" }
 
-    expect(unexpectedError(error)).toEqual({ ok: false, error: SOMETHING_WENT_WRONG })
+    expect(unexpectedError(error)).toEqual({
+      ok: false,
+      error: SOMETHING_WENT_WRONG,
+    })
     expect(log).toHaveBeenCalledWith(error)
   })
 })
