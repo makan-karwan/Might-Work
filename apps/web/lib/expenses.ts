@@ -1,7 +1,8 @@
 "use server"
 
 // Record and list shared expenses (issue #65, US-17, US-18). Every expense is split equally between
-// the trip's current members; see computeBalances in lib/balances.ts for who owes whom.
+// the trip's current members who had joined when it was recorded (createdAt); see computeBalances
+// in lib/balances.ts for who owes whom.
 
 import { cleanText, failure, success, unexpectedError, type Result } from "@/lib/result"
 import { createClient } from "@/lib/supabase/server"

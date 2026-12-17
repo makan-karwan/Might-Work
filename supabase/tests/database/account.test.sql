@@ -2,7 +2,7 @@
 begin;
 \ir _setup.psql
 
-select plan(33);
+select plan(47);
 
 -- Give Bob some data on the test trip, so we can check what happens to it.
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000b', 'bob@example.com');
@@ -74,10 +74,10 @@ select results_eq(
   'Their invitation stays in the log without the email, and other invitations are untouched'
 );
 select results_eq(
-  $$ select summary, item_title from public.change_log
-     where action = 'member_joined' and item_id = '00000000-0000-0000-0000-00000000000b' $$,
-  $$ values ('joined the trip'::text, 'a former member'::text) $$,
-  'Their "joined the trip" entry stays without their name'
+  $$ select summary, item_title, item_id is null from public.change_log
+     where action = 'member_joined' and item_title = 'a former member' $$,
+  $$ values ('joined the trip'::text, 'a former member'::text, true) $$,
+  'Their "joined the trip" entry stays without their name or id'
 );
 
 -- The organizer deletes their account: the trip survives for the remaining members.
@@ -87,14 +87,135 @@ select pg_temp.act_as('00000000-0000-0000-0000-00000000000a', 'alice@example.com
 select lives_ok('select public.delete_account()', 'The organizer can delete their account');
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000c', 'carol@example.com');
 select results_eq(
-  'select title, organizer_id is null from public.trips',
-  $$ values ('Test trip'::text, true) $$,
-  'The trip stays for the other members, with no organizer'
+  $$ select t.title, t.organizer_id, m.user_id, m.role
+     from public.trips t join public.trip_members m on m.trip_id = t.id $$,
+  $$ values ('Test trip'::text, '00000000-0000-0000-0000-00000000000c'::uuid,
+             '00000000-0000-0000-0000-00000000000c'::uuid, 'organizer'::text) $$,
+  'The trip stays for the other members, and the remaining member becomes its organizer'
 );
 select results_eq(
   $$ select invited_by is null from public.invitations where email = 'carol@example.com' $$,
   array[true],
   'Invitations they sent stay without their name'
+);
+
+-- A trip where the person is the only member is deleted with everything in it. Dan is alone on a trip
+-- with an item, an expense and a pending invitation to Eve.
+select pg_temp.act_as_admin();
+insert into auth.users (id, email, raw_user_meta_data, aud, role) values
+  ('00000000-0000-0000-0000-00000000000d', 'dan@example.com', '{"name": "Dan"}', 'authenticated', 'authenticated'),
+  ('00000000-0000-0000-0000-00000000000f', 'fay@example.com', '{"name": "Fay"}', 'authenticated', 'authenticated');
+insert into public.trips (id, title, destination_id, organizer_id, start_date, end_date) values (
+  '10000000-0000-0000-0000-000000000002', 'Dan''s trip',
+  (select id from public.destinations where city = 'Test City'),
+  '00000000-0000-0000-0000-00000000000d', current_date + 50, current_date + 55
+);
+insert into public.trip_members (trip_id, user_id, role)
+values ('10000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-00000000000d', 'organizer');
+insert into public.itinerary_items (trip_id, kind, title, item_date, start_time, end_time, created_by)
+values ('10000000-0000-0000-0000-000000000002', 'activity', 'Museum', current_date + 51, '10:00', '12:00',
+        '00000000-0000-0000-0000-00000000000d');
+insert into public.expenses (trip_id, amount, description, paid_by)
+values ('10000000-0000-0000-0000-000000000002', 15, 'Tickets', '00000000-0000-0000-0000-00000000000d');
+insert into public.invitations (trip_id, email, invited_by)
+values ('10000000-0000-0000-0000-000000000002', 'eve@example.com', '00000000-0000-0000-0000-00000000000d');
+
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000d', 'dan@example.com');
+select lives_ok('select public.delete_account()', 'The only member of a trip can delete their account');
+select pg_temp.act_as_admin();
+select is_empty(
+  $$ select * from public.trips where id = '10000000-0000-0000-0000-000000000002' $$,
+  'A trip with no members left is deleted'
+);
+select is_empty(
+  $$ select * from public.itinerary_items where trip_id = '10000000-0000-0000-0000-000000000002' $$,
+  'Its itinerary is deleted with it'
+);
+select is_empty(
+  $$ select * from public.expenses where trip_id = '10000000-0000-0000-0000-000000000002' $$,
+  'Its expenses are deleted with it'
+);
+select is_empty(
+  $$ select * from public.invitations where trip_id = '10000000-0000-0000-0000-000000000002' $$,
+  'Its invitations are deleted with it, so nobody can join a trip holding their content'
+);
+select is_empty(
+  $$ select * from public.change_log where trip_id = '10000000-0000-0000-0000-000000000002' $$,
+  'Its log is deleted with it'
+);
+
+-- The organizer role goes to the member who joined first. Fay organizes two trips with Carol and Eve:
+-- on one Eve joined first, on the other they joined at the same moment.
+insert into public.trips (id, title, destination_id, organizer_id, start_date, end_date)
+select t.id, t.title, d.id, '00000000-0000-0000-0000-00000000000f', current_date + 60, current_date + 65
+from public.destinations d,
+     (values ('10000000-0000-0000-0000-000000000003'::uuid, 'Fay''s first trip'),
+             ('10000000-0000-0000-0000-000000000004'::uuid, 'Fay''s second trip')) as t (id, title)
+where d.city = 'Test City';
+insert into public.trip_members (trip_id, user_id, role, joined_at) values
+  ('10000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-00000000000f', 'organizer', now() - interval '3 days'),
+  ('10000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-00000000000c', 'member', now() - interval '1 day'),
+  ('10000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-00000000000e', 'member', now() - interval '2 days'),
+  ('10000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-00000000000f', 'organizer', now() - interval '3 days'),
+  ('10000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-00000000000e', 'member', now() - interval '1 day'),
+  ('10000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-00000000000c', 'member', now() - interval '1 day');
+update public.trip_members set joined_at = (
+  select joined_at from public.trip_members
+  where trip_id = '10000000-0000-0000-0000-000000000004' and user_id = '00000000-0000-0000-0000-00000000000e'
+) where trip_id = '10000000-0000-0000-0000-000000000004' and user_id = '00000000-0000-0000-0000-00000000000c';
+
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000f', 'fay@example.com');
+select lives_ok('select public.delete_account()', 'An organizer with other members on the trip can delete their account');
+select pg_temp.act_as_admin();
+select results_eq(
+  $$ select t.id, t.organizer_id, m.user_id, m.role
+     from public.trips t join public.trip_members m on m.trip_id = t.id
+     where t.id in ('10000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000004')
+       and m.role = 'organizer'
+     order by t.id $$,
+  $$ values ('10000000-0000-0000-0000-000000000003'::uuid, '00000000-0000-0000-0000-00000000000e'::uuid,
+             '00000000-0000-0000-0000-00000000000e'::uuid, 'organizer'::text),
+            ('10000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-00000000000c',
+             '00000000-0000-0000-0000-00000000000c', 'organizer') $$,
+  'The longest-standing member becomes organizer, and the lowest user id wins a tie'
+);
+select results_eq(
+  $$ select count(*)::int from public.trip_members
+     where trip_id in ('10000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000004') $$,
+  array[4],
+  'The other members stay on those trips, and only one of them is promoted each time'
+);
+select results_eq(
+  $$ select t.title, t.start_date - current_date, t.end_date - current_date, t.organizer_id
+     from public.trips t where t.id = '10000000-0000-0000-0000-000000000001' $$,
+  $$ values ('Test trip'::text, 30, 40, '00000000-0000-0000-0000-00000000000c'::uuid) $$,
+  'Other trips keep their title and dates'
+);
+
+-- The new organizer can manage the trip.
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000e', 'eve@example.com');
+select lives_ok(
+  $$ select public.delete_trip('10000000-0000-0000-0000-000000000003') $$,
+  'The new organizer can delete the trip'
+);
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000c', 'carol@example.com');
+select lives_ok(
+  $$ select public.delete_trip('10000000-0000-0000-0000-000000000004') $$,
+  'The new organizer can delete the trip after a tie too'
+);
+select pg_temp.act_as_admin();
+select is_empty(
+  $$ select * from public.trips where id in ('10000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000004') $$,
+  'Those trips are gone'
+);
+
+-- Nothing in the log points to anyone who deleted their account.
+select is_empty(
+  $$ select * from public.change_log
+     where (action = 'member_joined' and item_id is not null and item_id not in (select id from public.profiles))
+        or user_id in ('00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-00000000000b',
+                       '00000000-0000-0000-0000-00000000000d', '00000000-0000-0000-0000-00000000000f') $$,
+  'No log entry keeps the id of someone who deleted their account (NFR-04)'
 );
 
 -- Deleting needs a logged-in user.

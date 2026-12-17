@@ -112,6 +112,15 @@ them back to the page they came from, such as an invitation. Supabase only sends
 it knows, so add the app's address to Authentication > URL Configuration > Redirect URLs, with `/**`
 at the end (for example `https://app.example.com/**`).
 
+Keep Authentication > Sign In / Providers > Email > "Confirm email" on, and
+`supabase/config.jsonc` has `enable_confirmations: true` to match. With it off, Supabase treats every
+new sign-up as confirmed, so anyone could register an address they do not own and take over its
+invitations (NFR-03). The database also only shows and accepts invitations for confirmed addresses,
+but that is a second line of defence and does not help when the setting is off.
+
+On a local Supabase stack (`supabase start`), emails are not sent: open the email testing server at
+<http://127.0.0.1:54324> to find the confirmation link.
+
 Supabase's built-in email service only delivers to the project team's addresses. To email anyone
 else, set up custom SMTP (Project Settings > Authentication > SMTP).
 

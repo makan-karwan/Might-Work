@@ -10,6 +10,9 @@
         "$TURBO_DEFAULT$",
         ".env*"
       ],
+      "env": [
+        "SUPABASE_SECRET_KEY"
+      ],
       "outputs": [
         ".next/**",
         "!.next/cache/**",
