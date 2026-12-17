@@ -2,7 +2,7 @@
 begin;
 \ir _setup.psql
 
-select plan(22);
+select plan(39);
 
 -- The set-up data was added by an admin, so start each check from an empty log.
 delete from public.change_log;
@@ -126,6 +126,121 @@ select throws_ok(
   'Every entry has a summary'
 );
 
+-- Trip details. The organizer handing over the role changes nothing the members can see.
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000a', 'alice@example.com');
+update public.trips set title = 'Renamed trip' where id = '10000000-0000-0000-0000-000000000001';
+select is(pg_temp.last_entry(), 'trip_edited | Alice | changed the trip title', 'Renaming the trip is logged');
+
+update public.trips set start_date = start_date + 1, end_date = end_date + 1
+where id = '10000000-0000-0000-0000-000000000001';
+select is(pg_temp.last_entry(), 'trip_edited | Alice | changed the trip dates', 'Changing the dates is logged');
+
+select pg_temp.act_as_admin();
+insert into public.destinations (city, country) values ('Other City', 'Testland');
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000a', 'alice@example.com');
+update public.trips
+set destination_id = (select id from public.destinations where city = 'Other City'), title = 'Third name'
+where id = '10000000-0000-0000-0000-000000000001';
+select is(
+  pg_temp.last_entry(), 'trip_edited | Alice | changed the trip title, destination',
+  'Changing several details is logged as one entry'
+);
+
+select pg_temp.act_as_admin();
+select set_config('test.log_count', (select count(*) from public.change_log)::text, true);
+update public.trips set organizer_id = '00000000-0000-0000-0000-00000000000b'
+where id = '10000000-0000-0000-0000-000000000001';
+update public.trips set title = title where id = '10000000-0000-0000-0000-000000000001';
+update public.trip_members set role = 'organizer'
+where trip_id = '10000000-0000-0000-0000-000000000001' and user_id = '00000000-0000-0000-0000-00000000000b';
+update public.trip_members set role = 'member'
+where trip_id = '10000000-0000-0000-0000-000000000001' and user_id = '00000000-0000-0000-0000-00000000000a';
+select is(
+  (select count(*) from public.change_log)::text, current_setting('test.log_count'),
+  'Handing over the organizer role, or saving the trip unchanged, is not logged'
+);
+update public.trip_members set role = 'organizer'
+where trip_id = '10000000-0000-0000-0000-000000000001' and user_id = '00000000-0000-0000-0000-00000000000a';
+update public.trip_members set role = 'member'
+where trip_id = '10000000-0000-0000-0000-000000000001' and user_id = '00000000-0000-0000-0000-00000000000b';
+update public.trips set organizer_id = '00000000-0000-0000-0000-00000000000a'
+where id = '10000000-0000-0000-0000-000000000001';
+
+-- Leaving the trip.
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000c', 'carol@example.com');
+select public.leave_trip('10000000-0000-0000-0000-000000000001');
+select pg_temp.act_as_admin();
+select is(pg_temp.last_entry(), 'member_left | Carol | left the trip', 'Leaving the trip is logged');
+
+-- The other members can no longer read Carol's profile, so the entry itself must name her.
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000a', 'alice@example.com');
+select results_eq(
+  $$ select item_id, item_title from public.change_log where action = 'member_left' $$,
+  $$ values ('00000000-0000-0000-0000-00000000000c'::uuid, 'Carol'::text) $$,
+  'The other members can read who left'
+);
+
+-- Withdrawing a pending invitation. Dave's invitation was sent earlier.
+delete from public.invitations
+where trip_id = '10000000-0000-0000-0000-000000000001' and email = 'dave@example.com';
+select is(
+  pg_temp.last_entry(), 'invitation_withdrawn | Alice | withdrew an invitation',
+  'Withdrawing a pending invitation is logged'
+);
+select is(
+  (select count(*) from public.change_log where summary like '%dave@example.com%' and action <> 'member_invited')::int,
+  0,
+  'The withdrawal does not copy the email'
+);
+
+-- Inviting Carol again replaces her old accepted invitation, which is not a withdrawal.
+select public.invite_to_trip('10000000-0000-0000-0000-000000000001', 'carol@example.com');
+select is(pg_temp.last_entry(), 'member_invited | Alice | invited carol@example.com', 'Inviting someone again only logs the invitation');
+select is(
+  (select count(*) from public.change_log where action = 'invitation_withdrawn')::int, 1,
+  'Replacing an accepted invitation is not logged as a withdrawal'
+);
+
+-- Deleting an account is not a withdrawal of the invitations sent to it.
+select pg_temp.act_as_admin();
+insert into public.invitations (trip_id, email, invited_by)
+values ('10000000-0000-0000-0000-000000000001', 'eve@example.com', '00000000-0000-0000-0000-00000000000a');
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000e', 'eve@example.com');
+select public.delete_account();
+select pg_temp.act_as_admin();
+select is(
+  pg_temp.last_entry(), 'member_invited | - | invited a former member',
+  'Deleting an account does not log its invitations as withdrawn'
+);
+select is(
+  (select count(*) from public.change_log where action = 'invitation_withdrawn')::int, 1,
+  'No other withdrawal was logged'
+);
+
+-- A membership removed with the account is logged without a name, with no one credited.
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000b', 'bob@example.com');
+select public.delete_account();
+select pg_temp.act_as_admin();
+select results_eq(
+  $$ select user_id, item_id, item_title, summary from public.change_log
+     where trip_id = '10000000-0000-0000-0000-000000000001' and action = 'member_left'
+     order by id desc limit 1 $$,
+  $$ values (null::uuid, null::uuid, 'a former member'::text, 'left the trip'::text) $$,
+  'A membership removed with the account is logged without a name or an id'
+);
+
+-- Carol left earlier and now deletes her account: her entry keeps neither her name nor her id.
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000c', 'carol@example.com');
+select public.delete_account();
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000a', 'alice@example.com');
+select is(
+  (select count(*) from public.change_log
+   where action = 'member_left' and (item_id = '00000000-0000-0000-0000-00000000000c' or item_title = 'Carol'))::int,
+  0,
+  'Deleting an account erases the name and id from the entry for leaving the trip'
+);
+select pg_temp.act_as_admin();
+
 -- Nothing is logged for a trip that is being deleted, and its log goes with it.
 delete from public.trips where id = '10000000-0000-0000-0000-000000000001';
 select is_empty(
@@ -135,6 +250,9 @@ select is_empty(
 
 select has_trigger('public', 'itinerary_items', 'itinerary_items_log_change', 'Item changes are logged');
 select has_trigger('public', 'expenses', 'expenses_log_change', 'Expense changes are logged');
+select has_trigger('public', 'trip_members', 'trip_members_log_change', 'Member changes are logged');
+select has_trigger('public', 'invitations', 'invitations_log_change', 'Invitation changes are logged');
+select has_trigger('public', 'trips', 'trips_log_change', 'Trip changes are logged');
 
 select * from finish();
 rollback;
