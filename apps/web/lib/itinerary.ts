@@ -67,6 +67,8 @@ const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/
 const MAX_TITLE_LENGTH = 200
 const MAX_TEXT_LENGTH = 200
+const MAX_NOTE_LENGTH = 2000
+const MAX_URL_LENGTH = 2048
 
 // US-09: add an item to the trip.
 export async function addItem(tripId: string, input: ItemInput): Promise<Result<ItineraryItem>> {
@@ -185,9 +187,11 @@ function validate(input: ItemInput): Result<ItemValues> {
   const location = cleanText(input.location)
   const note = cleanText(input.note)
   if ((location?.length ?? 0) > MAX_TEXT_LENGTH) return failure("The location is too long.")
+  if ((note?.length ?? 0) > MAX_NOTE_LENGTH) return failure("The note is too long.")
 
   const url = cleanText(input.url)
   if (url && !isWebLink(url)) return failure(INVALID_LINK)
+  if ((url?.length ?? 0) > MAX_URL_LENGTH) return failure("The web link is too long.")
 
   let transport = { transport_mode: null, depart_from: null, arrive_at: null } as Pick<
     ItemValues,

@@ -2,13 +2,16 @@
 begin;
 \ir _setup.psql
 
-select plan(46);
+select plan(47);
 
 -- Give Bob some data on the test trip, so we can check what happens to it.
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000b', 'bob@example.com');
-insert into public.itinerary_items (id, trip_id, kind, title, item_date, start_time, end_time)
+-- The hike has text at the length limits (issue #116): clearing created_by updates the item, which
+-- must not trip over the limits.
+insert into public.itinerary_items (id, trip_id, kind, title, item_date, start_time, end_time, location, note, url)
 values ('30000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000001', 'activity', 'Hike',
-        current_date + 32, '07:00', '11:00');
+        current_date + 32, '07:00', '11:00', repeat('x', 200), repeat('y', 2000),
+        'https://example.com/' || repeat('z', 2028));
 insert into public.expenses (id, trip_id, amount, description)
 values ('40000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000001', 20, 'Snacks');
 
@@ -39,6 +42,12 @@ select results_eq(
   $$ select title, created_by is null from public.itinerary_items where id = '30000000-0000-0000-0000-000000000003' $$,
   $$ values ('Hike'::text, true) $$,
   'Items they added stay on the trip without their name'
+);
+select results_eq(
+  $$ select char_length(location), char_length(note), char_length(url) from public.itinerary_items
+     where id = '30000000-0000-0000-0000-000000000003' $$,
+  $$ values (200, 2000, 2048) $$,
+  'Deleting the account of someone who added an item with long text works, and the text stays'
 );
 select results_eq(
   $$ select amount, paid_by is null from public.expenses where id = '40000000-0000-0000-0000-000000000002' $$,
