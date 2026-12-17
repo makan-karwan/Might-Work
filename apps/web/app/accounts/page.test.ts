@@ -19,17 +19,23 @@ vi.mock("@/lib/accounts", () => ({ logIn: vi.fn(), register: vi.fn() }))
 
 let container: HTMLDivElement
 let root: ReturnType<typeof createRoot>
+let navigation: ReturnType<typeof pendingRequest<void>>
 
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
   vi.resetAllMocks()
+  // A navigation that has not finished loading the next page yet.
+  navigation = pendingRequest<void>()
+  push.mockReturnValue(navigation.promise)
   params.delete("next")
   container = document.createElement("div")
   document.body.append(container)
   root = createRoot(container)
 })
 
-afterEach(() => {
+afterEach(async () => {
+  // React links unfinished navigations together, so finish this one before the next test.
+  await act(async () => navigation.resolve())
   act(() => root.unmount())
   container.remove()
   vi.unstubAllGlobals()
@@ -212,6 +218,35 @@ describe("Accounts page", () => {
     expect(logIn).toHaveBeenCalledOnce()
     await act(async () => login.resolve(success(null)))
     expect(push).toHaveBeenCalledExactlyOnceWith("/trips")
+  })
+
+  it("ignores a second submission in the same frame", async () => {
+    const login = pendingRequest<Result>()
+    vi.mocked(logIn).mockReturnValueOnce(login.promise)
+    renderPage()
+    act(() => {
+      fill("email", "sara@example.com")
+      fill("password", "example-password")
+    })
+    // Both submits run before React re-renders, so only the ref can stop the second one.
+    await act(async () => {
+      const form = container.querySelector("form")!
+      form.requestSubmit()
+      form.requestSubmit()
+    })
+    expect(logIn).toHaveBeenCalledOnce()
+    await act(async () => login.resolve(failure(WRONG_PASSWORD)))
+  })
+
+  it("lets the user try again when the next page sends them back here", async () => {
+    vi.mocked(logIn).mockResolvedValueOnce(success(null))
+    renderPage()
+    await submit()
+    expect(submitButton().disabled).toBe(true)
+    expect(switchButton().disabled).toBe(true)
+    await act(async () => navigation.resolve())
+    expect(submitButton().disabled).toBe(false)
+    expect(switchButton().disabled).toBe(false)
   })
 
   it("keeps the invitation redirect after an attempted switch during login", async () => {
