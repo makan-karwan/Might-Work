@@ -881,4 +881,27 @@ describe("when the edited item is deleted during its save", () => {
       expect(container.textContent).toContain('Deleted "Museum"')
     }
   )
+
+  it("by the member, does not show the item again when the write succeeds after the delete", async () => {
+    const write = pendingRequest<Result<ItineraryItem>>()
+    vi.mocked(listItems).mockResolvedValueOnce(success([MUSEUM, DINNER]))
+    vi.mocked(updateItem).mockReturnValueOnce(write.promise)
+    vi.mocked(deleteItem).mockResolvedValueOnce(success(null))
+    renderPage()
+    await press("Edit", card("Museum"))
+    type("note", "Bring student cards")
+    await pressEnterIn("note")
+    await press("Delete", card("Museum"))
+    await press("Delete item")
+    expect(card("Museum")).toBeUndefined()
+
+    // The server saved the change before the delete, but its answer arrives last.
+    await act(async () =>
+      write.resolve(success({ ...MUSEUM, note: "Bring student cards" }))
+    )
+    expect(card("Museum")).toBeUndefined()
+    expect(container.textContent).not.toContain('Updated "Museum"')
+    expect(container.textContent).toContain('Deleted "Museum"')
+    expect(toast.error).not.toHaveBeenCalled()
+  })
 })

@@ -355,7 +355,9 @@ export function ItineraryItemForm({
     runningSave.current = null
     clearTimeout(save.slowTimer)
 
-    if (result?.ok) onSaved(result.data, mode)
+    // An abandoned save that still succeeded was for an item the member has deleted since: the server
+    // saved the change before the delete, so showing it would bring the deleted item back.
+    if (result?.ok && !save.isAbandoned) onSaved(result.data, mode)
     if (save.isFormGone) {
       if (!result?.ok && !save.isAbandoned) showNotSaved(title)
       return
