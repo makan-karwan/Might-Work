@@ -1,6 +1,7 @@
 "use client"
 
-// Live-updating trip overview body: syncs members, invitations, items and status every 5 seconds.
+// Live-updating trip overview body: syncs members, invitations, expenses, items and status every 5
+// seconds.
 
 import { useRef, useState } from "react"
 import Link from "next/link"
@@ -14,10 +15,12 @@ import {
 import { Button } from "@workspace/ui/components/button"
 
 import { ItinerarySection } from "@/components/itinerary/itinerary-section"
+import { ExpensesOverview } from "@/components/trip/expenses-overview"
 import { InviteMembersDialog } from "@/components/trip/invite-members-dialog"
 import { LiveActivityBar } from "@/components/trip/live-activity-bar"
 import { TripHeader } from "@/components/trip/trip-header"
 import { useTripLiveUpdates } from "@/hooks/use-trip-live-updates"
+import { listExpenses, type Expense } from "@/lib/expenses"
 import { listTripInvitations, type TripInvitation } from "@/lib/invitations"
 import { listItems, type ItineraryItem } from "@/lib/itinerary"
 import { applyLiveTripChanges, deriveLiveTripStatus } from "@/lib/live-updates"
@@ -30,15 +33,18 @@ type Props = {
   initialTrip: TripDetails
   initialInvitations: Result<TripInvitation[]>
   initialItemsResult: Result<ItineraryItem[]>
+  initialExpenses: Result<Expense[]>
   currentUserId: string
   initialCursor?: number
 }
 
-// Renders the trip header, live activity bar and shared itinerary with 5-second auto-refresh.
+// Renders the trip header, live activity bar, expenses at a glance and shared itinerary with 5-second
+// auto-refresh.
 export function TripOverviewLive({
   initialTrip,
   initialInvitations,
   initialItemsResult,
+  initialExpenses,
   currentUserId,
   initialCursor,
 }: Props) {
@@ -51,15 +57,21 @@ export function TripOverviewLive({
   const [itemsError, setItemsError] = useState<string | null>(
     initialItemsResult.ok ? null : initialItemsResult.error
   )
-  const isReloadingItems = useRef(false)
+  const [expenses, setExpenses] = useState<Result<Expense[]>>(initialExpenses)
+  const reloadingLists = useRef(new Set<string>())
 
-  // Merges incremental 5-second poll payloads into local trip, invitation and item state.
+  // Merges incremental 5-second poll payloads into local trip, invitation, expense and item state.
   function handleChanges(changes: TripChanges) {
     if (changes.items) {
       setItems(changes.items)
       setItemsError(null)
     } else if (itemsError) {
       void reloadItems()
+    }
+    if (changes.expenses) {
+      setExpenses({ ok: true, data: changes.expenses })
+    } else if (!expenses.ok) {
+      void reloadExpenses()
     }
     if (changes.invitations) {
       setInvitations({ ok: true, data: changes.invitations })
@@ -82,17 +94,37 @@ export function TripOverviewLive({
     onChanges: handleChanges,
   })
 
-  // Loads the items again after they could not be loaded. Polls only bring items that changed, so
-  // every poll without them tries this once more, until it works.
-  async function reloadItems() {
-    if (isReloadingItems.current) return
-    isReloadingItems.current = true
-    const result = await loadLatest(() => listItems(trip.id), "items")
-    isReloadingItems.current = false
-    if (!result.ok) return
+  // Loads a list again after it could not be loaded, one load of each list at a time. Polls only
+  // bring lists that changed, so every poll without this one tries once more, until it works.
+  async function reload<T>(
+    list: "items" | "expenses",
+    load: () => Promise<Result<T>>,
+    show: (data: T) => void
+  ) {
+    if (reloadingLists.current.has(list)) return
+    reloadingLists.current.add(list)
+    const result = await loadLatest(load, list)
+    reloadingLists.current.delete(list)
+    if (result.ok) show(result.data)
+  }
 
-    setItems(result.data)
-    setItemsError(null)
+  function reloadItems() {
+    return reload(
+      "items",
+      () => listItems(trip.id),
+      (data) => {
+        setItems(data)
+        setItemsError(null)
+      }
+    )
+  }
+
+  function reloadExpenses() {
+    return reload(
+      "expenses",
+      () => listExpenses(trip.id),
+      (data) => setExpenses({ ok: true, data })
+    )
   }
 
   // Reloads pending invitations and updates the trip status badge after sending an invite.
@@ -124,6 +156,7 @@ export function TripOverviewLive({
         onClearLog={clearRecentLog}
       />
       <TripHeader trip={trip} />
+      <ExpensesOverview trip={trip} expenses={expenses} />
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-heading text-xl font-semibold tracking-wider uppercase">
