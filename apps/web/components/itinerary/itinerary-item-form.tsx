@@ -57,8 +57,10 @@ import { mergeDrafts, type FieldClash } from "@/lib/item-merge"
 import {
   ITEM_KIND_LABELS,
   ITEM_KINDS,
+  MAX_NOTE_LENGTH,
   MAX_TEXT_LENGTH,
   MAX_TITLE_LENGTH,
+  MAX_URL_LENGTH,
   TRANSPORT_MODE_LABELS,
   TRANSPORT_MODES,
   areOverlapsConfirmed,
@@ -454,6 +456,7 @@ export function ItineraryItemForm({
                 value={draft.url}
                 onChange={(event) => updateField("url", event.target.value)}
                 placeholder="https://example.com/booking"
+                maxLength={MAX_URL_LENGTH}
               />
             </div>
           </div>
@@ -466,6 +469,7 @@ export function ItineraryItemForm({
               value={draft.note}
               onChange={(event) => updateField("note", event.target.value)}
               placeholder="Booking reference or reminders (optional)"
+              maxLength={MAX_NOTE_LENGTH}
             />
           </div>
 

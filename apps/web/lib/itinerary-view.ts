@@ -44,6 +44,9 @@ export const TRANSPORT_MODE_LABELS: Record<TransportMode, string> = {
 export const EMPTY_DAY_LABEL = "Nothing planned"
 export const MAX_TITLE_LENGTH = 200
 export const MAX_TEXT_LENGTH = 200
+// The same limits lib/itinerary.ts checks for the note and the web link (US-14).
+export const MAX_NOTE_LENGTH = 2000
+export const MAX_URL_LENGTH = 2048
 
 const LOCALE = "en-GB"
 const MS_PER_DAY = 86_400_000
@@ -381,12 +384,20 @@ export function validateItemDraft(
     return failure("The location is too long.")
   }
 
+  // maxLength only limits what is typed or pasted, not a value merged in from another member's version.
+  const note = cleanText(draft.note)
+  if ((note?.length ?? 0) > MAX_NOTE_LENGTH) {
+    return failure("The note is too long.")
+  }
+
   const url = cleanText(draft.url)
   if (url && !isWebLink(url)) {
     return failure(INVALID_LINK)
   }
+  if ((url?.length ?? 0) > MAX_URL_LENGTH) {
+    return failure("The web link is too long.")
+  }
 
-  const note = cleanText(draft.note)
   const baseInput: ItemInput = {
     kind: draft.kind,
     title,

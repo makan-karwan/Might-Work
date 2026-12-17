@@ -21,7 +21,7 @@ import { safeCall } from "@/lib/safe-call"
 
 // The same limits lib/accounts.ts checks.
 const MAX_NAME_LENGTH = 100
-const MIN_PASSWORD_LENGTH = 6
+const MIN_PASSWORD_LENGTH = 8
 
 // For someone who joined from an invitation email (US-07): Supabase already created their account
 // and logged them in, so they only choose their name and a password. Their invitations show next.

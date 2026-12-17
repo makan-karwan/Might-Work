@@ -5,8 +5,10 @@ import type { ItineraryItem } from "@/lib/itinerary"
 import {
   areOverlapsConfirmed,
   EMPTY_DAY_LABEL,
+  MAX_NOTE_LENGTH,
   MAX_TEXT_LENGTH,
   MAX_TITLE_LENGTH,
+  MAX_URL_LENGTH,
   compareItineraryItems,
   createEmptyDraft,
   draftFromItem,
@@ -381,6 +383,18 @@ describe("validateItemDraft", () => {
     })
   })
 
+  it("accepts a note and a web link of exactly the longest length (US-14)", () => {
+    const note = "x".repeat(MAX_NOTE_LENGTH)
+    const url = "https://example.com/".padEnd(MAX_URL_LENGTH, "x")
+
+    // Spaces around them do not count, because they are not saved.
+    const draft = { ...validActivity, note: ` ${note}\n`, url: ` ${url} ` }
+    expect(validateItemDraft(draft, TRIP_BOUNDS)).toEqual({
+      ok: true,
+      data: expect.objectContaining({ note, url }),
+    })
+  })
+
   it("validates transport drafts with mode, departure and arrival", () => {
     expect(
       validateItemDraft(
@@ -452,6 +466,17 @@ describe("validateItemDraft", () => {
     [
       { ...validActivity, location: "x".repeat(MAX_TEXT_LENGTH + 1) },
       "The location is too long.",
+    ],
+    [
+      { ...validActivity, note: "x".repeat(MAX_NOTE_LENGTH + 1) },
+      "The note is too long.",
+    ],
+    [
+      {
+        ...validActivity,
+        url: "https://example.com/".padEnd(MAX_URL_LENGTH + 1, "x"),
+      },
+      "The web link is too long.",
     ],
     [
       { ...validActivity, url: "javascript:alert(1)" },
