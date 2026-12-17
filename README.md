@@ -10,9 +10,7 @@ Might Work Group Project
 - [P2 Markdown Version](docs/requirements/P2.md)
 - [P2 Detailed Requirements](docs/requirements/README.md)
 - [P3 Markdown Version](docs/plan/P3.md)
-- [P3 Detailed Requirements](docs/plan/P3.md)
 - [P4 Markdown Version](docs/plan/P4.md)
-- [P4 Detailed Requirements](docs/plan/P4.md)
 
 **Project Overview:**
 Rebaz is a collaborative travel planning and itinerary organizer web app.
@@ -86,9 +84,9 @@ Never edit a migration that has already been pushed; add a new one instead.
 **Using it in code**
 
 - Server Components, Server Actions and Route Handlers: `import { createClient } from "@/lib/supabase/server"`
-- Client Components: `import { createClient } from "@/lib/supabase/client"`
+- Client Components do not talk to Supabase directly; they call the `/api` route handlers (for example the live updates endpoint).
 
-Both clients act as the logged-in user, so row level security decides what they can see: a user
+The server client acts as the logged-in user, so row level security decides what they can see: a user
 can only read or change trips they are a member of (NFR-03). Create trips with
 `supabase.rpc("create_trip", ...)` and accept invitations with
 `supabase.rpc("accept_invitation", ...)`; the `trip_overview` view gives each trip's status.

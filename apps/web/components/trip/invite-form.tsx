@@ -20,7 +20,7 @@ import { safeCall } from "@/lib/safe-call"
 
 type SentInvitation = { id: string; email: string; emailed: boolean }
 
-// Invite people by email (US-06). Only the trip's organizer sees this form (see MembersSection).
+// Invite people by email (US-06). Only the trip's organizer sees this form (see InviteMembersDialog).
 // Supabase emails the link to people without an account; people with one see the invitation on
 // My trips. Either way the organizer can copy the link and send it themselves.
 export function InviteForm({

@@ -38,6 +38,10 @@ jobs:
       - name: Lint
         run: pnpm lint
 
+      # Fails if any file is not formatted; fix it with "pnpm exec prettier --write .".
+      - name: Check formatting
+        run: pnpm format:check
+
       - name: Type-check
         run: pnpm typecheck
 
