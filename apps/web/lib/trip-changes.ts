@@ -54,9 +54,9 @@ const AFFECTS: Record<string, (keyof Omit<TripChanges, "cursor" | "log">)[]> = {
 // start time), less any clock difference between the app and the database.
 const LATE_COMMIT_WINDOW_MS = 30_000
 
-// The furthest back a check looks, however long ago `since` is (a tab that was throttled in the
-// background, or a long outage). It keeps the query small.
-const MAX_LOOKBACK_MS = 10 * 60_000
+// The most ids sent back in `seen` (the newest). Leaving one out only means that entry may be
+// reported once more, which is harmless. Keep in step with the route.
+const MAX_SEEN = 500
 
 // With no `after`, only returns the current cursor: call it once when the page loads. `seen` and
 // `since` are the `seen` and `readAt` of the previous response. Without `seen` (the page's first
@@ -81,7 +81,10 @@ export async function getTripChanges(
   // Taken before reading, so an entry that commits while the query runs is covered by the next check.
   const readAt = Date.now()
   if (after !== undefined) {
-    const lookBackTo = Math.min(Math.max(since ?? readAt, readAt - MAX_LOOKBACK_MS), readAt)
+    // No lower limit on `since`: however long the gap (a sleeping laptop, a frozen tab), the next
+    // check still reads back to the previous one. The rows this adds all have an id up to `after`,
+    // so it costs no more than a window of the same length.
+    const lookBackTo = Math.min(since ?? readAt, readAt)
     const from = new Date(lookBackTo - LATE_COMMIT_WINDOW_MS).toISOString()
     query = query.or(`id.gt.${after},created_at.gte.${from}`)
   } else query = query.limit(1)
@@ -102,6 +105,7 @@ export async function getTripChanges(
   const nextSeen = entries
     .filter((entry) => Date.parse(entry.created_at) >= nextFrom)
     .map((entry) => entry.id)
+    .slice(0, MAX_SEEN)
   if (fresh.length === 0) return success({ cursor, seen: nextSeen, readAt })
 
   const changed = new Set(fresh.flatMap((entry) => AFFECTS[entry.action] ?? []))

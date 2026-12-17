@@ -46,11 +46,19 @@ describe("GET /api/trips/[tripId]/changes", () => {
     expect(getTripChanges).toHaveBeenLastCalledWith(TRIP, 7, [], undefined)
   })
 
-  it("accepts up to 500 seen ids and rejects more", async () => {
-    const ids = (count: number) => Array.from({ length: count }, (_, index) => index + 1).join(",")
+  it("ignores seen ids beyond the first 500", async () => {
+    const ids = Array.from({ length: 501 }, (_, index) => index + 1)
 
-    expect((await get(`?after=7&seen=${ids(500)}`)).status).toBe(200)
-    expect((await get(`?after=7&seen=${ids(501)}`)).status).toBe(400)
+    const response = await get(`?after=7&seen=${ids.join(",")}`)
+
+    expect(response.status).toBe(200)
+    expect(getTripChanges).toHaveBeenCalledWith(TRIP, 7, ids.slice(0, 500), undefined)
+  })
+
+  it("still rejects a malformed id beyond the first 500", async () => {
+    const ids = [...Array.from({ length: 500 }, (_, index) => index + 1), "x"]
+
+    expect((await get(`?after=7&seen=${ids.join(",")}`)).status).toBe(400)
   })
 
   it.each(["abc", "-1", "1.5", "", "99999999999999999999"])("rejects an invalid since (%s)", async (since) => {

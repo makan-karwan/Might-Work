@@ -92,14 +92,27 @@ describe("getTripChanges", () => {
     expect(query.calls).toContainEqual(["or", ["id.gt.41,created_at.gte.2026-12-17T10:00:00.000Z"]])
   })
 
-  it("looks back at most 10 minutes, and never forward", async () => {
+  it("looks back to the previous check however long ago it was, but never forward", async () => {
     const tooOld = logEntries([])
     await getTripChanges(TRIP, 41, [], NOW.getTime() - 3_600_000)
-    expect(tooOld.calls).toContainEqual(["or", ["id.gt.41,created_at.gte.2026-12-17T09:50:00.000Z"]])
+    expect(tooOld.calls).toContainEqual(["or", ["id.gt.41,created_at.gte.2026-12-17T09:00:00.000Z"]])
 
     const future = logEntries([])
     await getTripChanges(TRIP, 41, [], NOW.getTime() + 3_600_000)
     expect(future.calls).toContainEqual(["or", ["id.gt.41,created_at.gte.2026-12-17T10:00:00.000Z"]])
+  })
+
+  it("sends back at most the 500 newest ids", async () => {
+    const entries = Array.from({ length: 600 }, (_, index) => ({ id: 700 - index, action: "item_added" }))
+    logEntries(entries)
+
+    const result = await getTripChanges(TRIP, 100, [])
+
+    expect(result).toMatchObject({ ok: true, data: { cursor: 700 } })
+    const seen = result.ok ? (result.data.seen ?? []) : []
+    expect(seen).toHaveLength(500)
+    expect(seen[0]).toBe(700)
+    expect(seen[499]).toBe(201)
   })
 
   it("on the first check, takes recent entries up to the cursor to be on the page already", async () => {
@@ -303,10 +316,11 @@ describe("getTripChanges with a change that commits out of order", () => {
     expect(listChangeLog).toHaveBeenLastCalledWith(TRIP, [41])
   })
 
-  it("delivers nothing late once the gap is longer than 10 minutes", async () => {
-    const result = await check(3_605, [expense, item], { cursor: 42, seen: [42], readAt: ms(5) })
+  it("delivers entry 41 after a gap of hours, such as a sleeping laptop", async () => {
+    const result = await check(4 * 3_600, [expense, item], { cursor: 42, seen: [42], readAt: ms(5) })
 
-    expect(result).toEqual({ ok: true, data: { cursor: 42, seen: [], readAt: ms(3_605) } })
+    expect(result).toMatchObject({ ok: true, data: { cursor: 42, seen: [], items: ["item"] } })
+    expect(listChangeLog).toHaveBeenLastCalledWith(TRIP, [41])
   })
 
   it("stops re-reading an entry once it is older than the window", async () => {
