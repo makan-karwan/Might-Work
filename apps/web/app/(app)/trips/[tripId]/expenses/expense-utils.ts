@@ -5,7 +5,7 @@ import { countLabel } from "@/lib/trip-display"
 const CENTS_PER_UNIT = 100
 const DECIMAL_PLACES = 2
 const MAX_AMOUNT_CENTS = 9_999_999_999
-const AMOUNT_PATTERN = /^(\d+)(?:\.(\d{1,2}))?$/
+const AMOUNT_PATTERN = /^(\d+)(?:[.,](\d{1,2}))?$/
 const AMOUNT_RANGE_ERROR = "Enter an amount more than 0, up to 99999999.99."
 
 // Parse whole cents before converting to the existing backend's numeric input.
@@ -14,7 +14,10 @@ export function parseExpenseAmount(value: string): Result<number> {
   if (text.startsWith("-")) return failure(AMOUNT_RANGE_ERROR)
 
   const match = AMOUNT_PATTERN.exec(text)
-  if (!match) return failure("Enter an amount with at most 2 decimal places.")
+  if (!match)
+    return failure(
+      "Enter an amount like 10.50 or 10,50, with up to 2 decimal places and no thousands separators."
+    )
 
   const cents =
     Number(match[1]) * CENTS_PER_UNIT +
