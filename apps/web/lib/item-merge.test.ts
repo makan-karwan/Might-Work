@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { mergeDrafts } from "./item-merge"
+import { hasUnsavedChanges, mergeDrafts } from "./item-merge"
 import { createEmptyDraft, type ItemDraft } from "./itinerary-view"
 
 const opened: ItemDraft = {
@@ -9,6 +9,17 @@ const opened: ItemDraft = {
   note: "Buy tickets",
   url: "https://example.com/museum",
 }
+
+describe("hasUnsavedChanges", () => {
+  it("is false for an untouched form, and when a change was undone", () => {
+    expect(hasUnsavedChanges(opened, { ...opened })).toBe(false)
+  })
+
+  it("is true when any field differs, also when text was removed", () => {
+    expect(hasUnsavedChanges(opened, { ...opened, note: "" })).toBe(true)
+    expect(hasUnsavedChanges(opened, { ...opened, kind: "lodging" })).toBe(true)
+  })
+})
 
 describe("mergeDrafts", () => {
   it("keeps another member's new note and link when I only changed the time", () => {
