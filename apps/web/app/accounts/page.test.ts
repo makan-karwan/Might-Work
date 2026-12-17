@@ -90,6 +90,76 @@ async function submit() {
 }
 
 describe("Accounts page", () => {
+  it.each([
+    ["Welcome Back", "current-password"],
+    ["Create Account", "new-password"],
+  ])("names the %s form and identifies its inputs", (title, passwordHint) => {
+    renderPage()
+    if (title === "Create Account") switchForm()
+    const headings = container.querySelectorAll("h1")
+    expect(headings).toHaveLength(1)
+    expect(headings[0]?.textContent).toBe(title)
+    expect(
+      container.querySelector("form")?.getAttribute("aria-labelledby")
+    ).toBe(headings[0]?.id)
+    expect(
+      container.querySelector("#email")?.getAttribute("autocomplete")
+    ).toBe("email")
+    expect(
+      container.querySelector("#password")?.getAttribute("autocomplete")
+    ).toBe(passwordHint)
+    if (title === "Create Account") {
+      expect(
+        container.querySelector("#name")?.getAttribute("autocomplete")
+      ).toBe("name")
+    }
+  })
+
+  it.each(["email", "password"])(
+    "clears a login error on editing %s",
+    async (field) => {
+      vi.mocked(logIn).mockResolvedValueOnce(failure(WRONG_PASSWORD))
+      renderPage()
+      await submit()
+      expect(container.textContent).toContain(WRONG_PASSWORD)
+      act(() => fill(field, "changed@example.com"))
+      expect(container.textContent).not.toContain(WRONG_PASSWORD)
+      expect(logIn).toHaveBeenCalledOnce()
+    }
+  )
+
+  it.each(["name", "email", "password"])(
+    "clears a registration error on editing %s",
+    async (field) => {
+      const error = "Email already used."
+      vi.mocked(register).mockResolvedValueOnce(failure(error))
+      renderPage()
+      switchForm()
+      await submit()
+      expect(container.textContent).toContain(error)
+      act(() => fill(field, "changed@example.com"))
+      expect(container.textContent).not.toContain(error)
+      expect(register).toHaveBeenCalledOnce()
+    }
+  )
+
+  it("keeps the confirmation message while editing registration details", async () => {
+    vi.mocked(register).mockResolvedValueOnce(
+      success({ needsConfirmation: true })
+    )
+    renderPage()
+    switchForm()
+    await submit()
+    act(() => {
+      fill("name", "Sarah")
+      fill("email", "sarah@example.com")
+      fill("password", "changed-password")
+    })
+    expect(container.textContent).toContain("Please check your email")
+    expect(register).toHaveBeenCalledOnce()
+    expect(push).not.toHaveBeenCalled()
+  })
+
   it("blocks switching during login and clears the error when switching afterwards", async () => {
     const login = pendingRequest<Result>()
     vi.mocked(logIn).mockReturnValueOnce(login.promise)

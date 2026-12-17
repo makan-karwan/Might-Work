@@ -104,7 +104,9 @@ function AccountsForm() {
       <Card className="w-full max-w-md">
         <CardHeader>
           <CardTitle className="text-2xl">
-            {isLogin ? "Welcome Back" : "Create Account"}
+            <h1 id="accounts-title">
+              {isLogin ? "Welcome Back" : "Create Account"}
+            </h1>
           </CardTitle>
 
           <CardDescription>
@@ -115,12 +117,18 @@ function AccountsForm() {
         </CardHeader>
 
         <CardContent>
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form
+            aria-labelledby="accounts-title"
+            onSubmit={handleSubmit}
+            onChange={() => setError("")}
+            className="space-y-4"
+          >
             {!isLogin && (
               <div className="space-y-2">
                 <Label htmlFor="name">Full Name</Label>
                 <Input
                   id="name"
+                  autoComplete="name"
                   type="text"
                   placeholder="Enter your full name"
                   value={name}
@@ -135,6 +143,7 @@ function AccountsForm() {
               <Label htmlFor="email">Email Address</Label>
               <Input
                 id="email"
+                autoComplete="email"
                 type="email"
                 placeholder="Enter your email"
                 value={email}
@@ -147,6 +156,7 @@ function AccountsForm() {
               <Label htmlFor="password">Password</Label>
               <Input
                 id="password"
+                autoComplete={isLogin ? "current-password" : "new-password"}
                 type="password"
                 placeholder="Enter your password"
                 value={password}
