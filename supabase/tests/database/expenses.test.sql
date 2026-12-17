@@ -2,7 +2,7 @@
 begin;
 \ir _setup.psql
 
-select plan(18);
+select plan(21);
 
 -- Recording
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000b', 'bob@example.com');
@@ -56,6 +56,20 @@ select throws_ok(
   'Amounts are limited to 10 digits with 2 decimals'
 );
 
+-- created_at decides who shares an expense (issue #114), so clients cannot choose it.
+select lives_ok(
+  $$ insert into public.expenses (id, trip_id, amount, description, created_at)
+     values ('40000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000001', 5,
+             'Backdated', now() - interval '30 days') $$,
+  'A member can send a created_at when recording an expense'
+);
+select results_eq(
+  $$ select created_at = now() from public.expenses where id = '40000000-0000-0000-0000-000000000003' $$,
+  array[true],
+  'The expense gets the current time, not the one the client sent'
+);
+delete from public.expenses where id = '40000000-0000-0000-0000-000000000003';
+
 -- Viewing
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000a', 'alice@example.com');
 select results_eq(
@@ -100,6 +114,21 @@ select results_eq(
   $$ select action, summary from public.change_log order by id desc limit 1 $$,
   $$ values ('expense_removed'::text, 'removed an expense: Dinner'::text) $$,
   'Removing an expense is logged'
+);
+
+-- Carol accepts after the expenses were recorded: she joins later than they were created, so
+-- she does not share them. The expense is moved back in time as the owner of the database,
+-- because within one test transaction now() does not move.
+select pg_temp.act_as_admin();
+update public.expenses set created_at = now() - interval '1 day';
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000c', 'carol@example.com');
+select public.accept_invitation('20000000-0000-0000-0000-000000000001');
+select results_eq(
+  $$ select bool_and(m.joined_at > e.created_at)
+     from public.trip_members m, public.expenses e
+     where m.user_id = '00000000-0000-0000-0000-00000000000c' $$,
+  array[true],
+  'A member who accepts an invitation later joins after the expenses already recorded'
 );
 
 select * from finish();
