@@ -23,7 +23,7 @@ describe("GET /api/trips/[tripId]/changes", () => {
   it("returns the cursor on the first check", async () => {
     const response = await get()
 
-    expect(getTripChanges).toHaveBeenCalledWith(TRIP, undefined, undefined)
+    expect(getTripChanges).toHaveBeenCalledWith(TRIP, undefined, undefined, undefined)
     expect(response.status).toBe(200)
     expect(response.headers.get("cache-control")).toBe("no-store")
     expect(await response.json()).toEqual({ cursor: 7 })
@@ -34,16 +34,30 @@ describe("GET /api/trips/[tripId]/changes", () => {
 
     const response = await get("?after=7")
 
-    expect(getTripChanges).toHaveBeenCalledWith(TRIP, 7, undefined)
+    expect(getTripChanges).toHaveBeenCalledWith(TRIP, 7, undefined, undefined)
     expect(await response.json()).toEqual({ cursor: 9, log: [] })
   })
 
-  it("passes on the ids the page has already handled", async () => {
-    await get("?after=7&seen=5,6,7")
-    expect(getTripChanges).toHaveBeenLastCalledWith(TRIP, 7, [5, 6, 7])
+  it("passes on what the page has already handled", async () => {
+    await get("?after=7&seen=5,6,7&since=1781690400000")
+    expect(getTripChanges).toHaveBeenLastCalledWith(TRIP, 7, [5, 6, 7], 1781690400000)
 
     await get("?after=7&seen=")
-    expect(getTripChanges).toHaveBeenLastCalledWith(TRIP, 7, [])
+    expect(getTripChanges).toHaveBeenLastCalledWith(TRIP, 7, [], undefined)
+  })
+
+  it("accepts up to 500 seen ids and rejects more", async () => {
+    const ids = (count: number) => Array.from({ length: count }, (_, index) => index + 1).join(",")
+
+    expect((await get(`?after=7&seen=${ids(500)}`)).status).toBe(200)
+    expect((await get(`?after=7&seen=${ids(501)}`)).status).toBe(400)
+  })
+
+  it.each(["abc", "-1", "1.5", "", "99999999999999999999"])("rejects an invalid since (%s)", async (since) => {
+    const response = await get(`?after=7&since=${since}`)
+
+    expect(response.status).toBe(400)
+    expect(getTripChanges).not.toHaveBeenCalled()
   })
 
   it.each(["abc", "1,,2", "1,x", "-1", "1.5", "99999999999999999999"])("rejects an invalid seen list (%s)", async (seen) => {

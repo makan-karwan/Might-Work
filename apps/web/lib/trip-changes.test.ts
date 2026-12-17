@@ -18,11 +18,14 @@ vi.mock("@/lib/itinerary", () => ({ listItems: vi.fn() }))
 vi.mock("@/lib/trips", () => ({ getTrip: vi.fn() }))
 
 const TRIP = "10000000-0000-0000-0000-000000000001"
+const NOW = new Date("2026-12-17T10:00:30.000Z")
 let supabase: FakeSupabase
 
 const ok = <T>(data: T) => ({ ok: true as const, data })
 
 beforeEach(() => {
+  vi.useFakeTimers()
+  vi.setSystemTime(NOW)
   supabase = fakeSupabase()
   vi.mocked(createClient).mockResolvedValue(supabase as never)
   supabase.auth.getUser.mockResolvedValue({ data: { user: { id: "u1" } }, error: null })
@@ -38,8 +41,14 @@ afterEach(() => {
 })
 
 // The first query checks membership; the second reads the new log entries.
-function logEntries(entries: { id: number; action: string }[] | null, error?: object) {
-  const query = fakeQuery({ data: entries, error })
+function logEntries(
+  entries: { id: number; action: string; created_at?: string }[] | null,
+  error?: object
+) {
+  const query = fakeQuery({
+    data: entries?.map((entry) => ({ created_at: NOW.toISOString(), ...entry })) ?? null,
+    error,
+  })
   supabase.from.mockReturnValueOnce(fakeQuery({ data: { user_id: "u1" } })).mockReturnValueOnce(query)
   return query
 }
@@ -62,19 +71,73 @@ describe("getTripChanges", () => {
   it("reports nothing when nothing changed, keeping the cursor", async () => {
     const query = logEntries([])
 
-    expect(await getTripChanges(TRIP, 41)).toEqual({ ok: true, data: { cursor: 41, seen: [] } })
+    expect(await getTripChanges(TRIP, 41)).toEqual({ ok: true, data: { cursor: 41, seen: [], readAt: NOW.getTime() } })
     expect(query.calls).toContainEqual(["or", [expect.stringMatching(/^id\.gt\.41,created_at\.gte\./)]])
     expect(listChangeLog).not.toHaveBeenCalled()
   })
 
-  it("re-reads the last 30 seconds of the log", async () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(new Date("2026-12-17T10:00:30.000Z"))
+  it("re-reads the 30 seconds before the previous check", async () => {
+    const query = logEntries([])
+
+    await getTripChanges(TRIP, 41, [], NOW.getTime() - 5_000)
+
+    expect(query.calls).toContainEqual(["or", ["id.gt.41,created_at.gte.2026-12-17T09:59:55.000Z"]])
+  })
+
+  it("re-reads the last 30 seconds when there is no previous check", async () => {
     const query = logEntries([])
 
     await getTripChanges(TRIP, 41)
 
     expect(query.calls).toContainEqual(["or", ["id.gt.41,created_at.gte.2026-12-17T10:00:00.000Z"]])
+  })
+
+  it("looks back at most 10 minutes, and never forward", async () => {
+    const tooOld = logEntries([])
+    await getTripChanges(TRIP, 41, [], NOW.getTime() - 3_600_000)
+    expect(tooOld.calls).toContainEqual(["or", ["id.gt.41,created_at.gte.2026-12-17T09:50:00.000Z"]])
+
+    const future = logEntries([])
+    await getTripChanges(TRIP, 41, [], NOW.getTime() + 3_600_000)
+    expect(future.calls).toContainEqual(["or", ["id.gt.41,created_at.gte.2026-12-17T10:00:00.000Z"]])
+  })
+
+  it("on the first check, takes recent entries up to the cursor to be on the page already", async () => {
+    logEntries([
+      { id: 43, action: "item_added" },
+      { id: 42, action: "expense_recorded" },
+      { id: 41, action: "item_deleted" },
+    ])
+
+    expect(await getTripChanges(TRIP, 42)).toEqual({
+      ok: true,
+      data: { cursor: 43, seen: [43, 42, 41], readAt: NOW.getTime(), items: ["item"], log: [{ id: 12 }] },
+    })
+    expect(listChangeLog).toHaveBeenCalledWith(TRIP, [43])
+    expect(listExpenses).not.toHaveBeenCalled()
+  })
+
+  it("on the first check, reports nothing when every recent entry is up to the cursor", async () => {
+    logEntries([{ id: 42, action: "expense_recorded" }])
+
+    expect(await getTripChanges(TRIP, 42)).toEqual({
+      ok: true,
+      data: { cursor: 42, seen: [42], readAt: NOW.getTime() },
+    })
+    expect(listChangeLog).not.toHaveBeenCalled()
+  })
+
+  it("only sends back the entries the next check reads again", async () => {
+    logEntries([
+      { id: 44, action: "item_added", created_at: "2026-12-17T10:00:29.000Z" },
+      { id: 43, action: "item_added", created_at: "2026-12-17T10:00:00.000Z" },
+      { id: 42, action: "item_added", created_at: "2026-12-17T09:59:59.999Z" },
+      { id: 41, action: "item_added", created_at: "2026-12-17T09:50:00.000Z" },
+    ])
+
+    const result = await getTripChanges(TRIP, 41, [43, 42])
+
+    expect(result).toMatchObject({ ok: true, data: { cursor: 44, seen: [44, 43] } })
   })
 
   it("does not report recent entries the page has already handled", async () => {
@@ -85,7 +148,7 @@ describe("getTripChanges", () => {
 
     expect(await getTripChanges(TRIP, 42, [41, 42])).toEqual({
       ok: true,
-      data: { cursor: 42, seen: [42, 41] },
+      data: { cursor: 42, seen: [42, 41], readAt: NOW.getTime() },
     })
     expect(listItems).not.toHaveBeenCalled()
     expect(listExpenses).not.toHaveBeenCalled()
@@ -100,7 +163,7 @@ describe("getTripChanges", () => {
 
     expect(await getTripChanges(TRIP, 41)).toEqual({
       ok: true,
-      data: { cursor: 43, seen: [43, 42], items: ["item"], log: [{ id: 12 }] },
+      data: { cursor: 43, seen: [43, 42], readAt: NOW.getTime(), items: ["item"], log: [{ id: 12 }] },
     })
     expect(listChangeLog).toHaveBeenCalledWith(TRIP, [43, 42])
     expect(listExpenses).not.toHaveBeenCalled()
@@ -119,6 +182,7 @@ describe("getTripChanges", () => {
       data: {
         cursor: 45,
         seen: [45, 44, 43],
+        readAt: NOW.getTime(),
         expenses: ["expense"],
         members: ["member"],
         invitations: ["invitation"],
@@ -183,53 +247,79 @@ function changeLogTable(rows: { id: number; action: string; created_at: string }
 
 describe("getTripChanges with a change that commits out of order", () => {
   const T0 = new Date("2026-12-17T10:00:00.000Z")
-  const at = (seconds: number) => new Date(T0.getTime() + seconds * 1000).toISOString()
+  const at = (seconds: number) => new Date(T0.getTime() + seconds * 1000)
+  const ms = (seconds: number) => at(seconds).getTime()
 
-  // Runs one check against the rows that are committed so far.
+  // Id 41 was numbered first (and its transaction began first), but id 42 commits first.
+  const expense = { id: 42, action: "expense_recorded", created_at: at(1).toISOString() }
+  const item = { id: 41, action: "item_added", created_at: at(0).toISOString() }
+
+  // Runs one check, at the given time, against the rows that are committed so far.
   async function check(
+    seconds: number,
     committed: { id: number; action: string; created_at: string }[],
-    after: number,
-    seen: number[]
+    previous: { cursor: number; seen?: number[]; readAt?: number }
   ) {
+    vi.setSystemTime(at(seconds))
     supabase.from
       .mockReturnValueOnce(fakeQuery({ data: { user_id: "u1" } }))
       .mockReturnValueOnce(changeLogTable(committed) as never)
-    return getTripChanges(TRIP, after, seen)
+    return getTripChanges(TRIP, previous.cursor, previous.seen, previous.readAt)
   }
 
   it("delivers entry 41 even though 42 was seen first", async () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(at(5))
-    // Id 41 was numbered first, but id 42 commits first.
-    const expense = { id: 42, action: "expense_recorded", created_at: at(1) }
-    const item = { id: 41, action: "item_added", created_at: at(0) }
-
-    const first = await check([expense], 40, [])
-    expect(first).toMatchObject({ ok: true, data: { cursor: 42, seen: [42], expenses: ["expense"] } })
+    const first = await check(5, [expense], { cursor: 40, seen: [] })
+    expect(first).toMatchObject({
+      ok: true,
+      data: { cursor: 42, seen: [42], readAt: ms(5), expenses: ["expense"] },
+    })
     expect(listItems).not.toHaveBeenCalled()
 
     // Item 41 commits after the page's cursor moved to 42.
-    vi.setSystemTime(at(10))
-    const second = await check([expense, item], 42, [42])
-    expect(second).toMatchObject({ ok: true, data: { cursor: 42, seen: [42, 41], items: ["item"] } })
+    const second = await check(10, [expense, item], { cursor: 42, seen: [42], readAt: ms(5) })
+    expect(second).toMatchObject({
+      ok: true,
+      data: { cursor: 42, seen: [42, 41], readAt: ms(10), items: ["item"] },
+    })
     expect(listChangeLog).toHaveBeenLastCalledWith(TRIP, [41])
     expect(listExpenses).toHaveBeenCalledOnce()
 
-    // The next checks do not report either entry again.
-    vi.setSystemTime(at(15))
-    expect(await check([expense, item], 42, [42, 41])).toEqual({
+    // The next check does not report either entry again.
+    expect(await check(15, [expense, item], { cursor: 42, seen: [42, 41], readAt: ms(10) })).toEqual({
       ok: true,
-      data: { cursor: 42, seen: [42, 41] },
+      data: { cursor: 42, seen: [42, 41], readAt: ms(15) },
     })
     expect(listItems).toHaveBeenCalledOnce()
   })
 
+  it("delivers entry 41 after a long gap between checks, such as a tab in the background", async () => {
+    const first = await check(5, [expense], { cursor: 40, seen: [] })
+    expect(first).toMatchObject({ ok: true, data: { cursor: 42, readAt: ms(5) } })
+
+    // Item 41 commits at 20 s, but the page does not check again until 5 minutes later.
+    const second = await check(300, [expense, item], { cursor: 42, seen: [42], readAt: ms(5) })
+
+    expect(second).toMatchObject({ ok: true, data: { cursor: 42, items: ["item"] } })
+    expect(listChangeLog).toHaveBeenLastCalledWith(TRIP, [41])
+  })
+
+  it("delivers nothing late once the gap is longer than 10 minutes", async () => {
+    const result = await check(3_605, [expense, item], { cursor: 42, seen: [42], readAt: ms(5) })
+
+    expect(result).toEqual({ ok: true, data: { cursor: 42, seen: [], readAt: ms(3_605) } })
+  })
+
   it("stops re-reading an entry once it is older than the window", async () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(at(31))
+    const result = await check(32, [expense], { cursor: 42, seen: [] })
 
-    const result = await check([{ id: 42, action: "expense_recorded", created_at: at(0) }], 42, [])
+    expect(result).toEqual({ ok: true, data: { cursor: 42, seen: [], readAt: ms(32) } })
+  })
 
-    expect(result).toEqual({ ok: true, data: { cursor: 42, seen: [] } })
+  it("does not send the first check's recent entries as changes", async () => {
+    // The page was rendered with cursor 42 at 5 s; entry 41 had committed by then.
+    const result = await check(10, [expense, item], { cursor: 42 })
+
+    expect(result).toEqual({ ok: true, data: { cursor: 42, seen: [42, 41], readAt: ms(10) } })
+    expect(listChangeLog).not.toHaveBeenCalled()
   })
 })
