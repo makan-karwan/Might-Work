@@ -5,7 +5,11 @@ import { listExpenses } from "@/lib/expenses"
 import { listTripInvitations } from "@/lib/invitations"
 import { listItems } from "@/lib/itinerary"
 import { createClient } from "@/lib/supabase/server"
-import { fakeQuery, fakeSupabase, type FakeSupabase } from "@/lib/testing/fake-supabase"
+import {
+  fakeQuery,
+  fakeSupabase,
+  type FakeSupabase,
+} from "@/lib/testing/fake-supabase"
 import { getTrip } from "@/lib/trips"
 
 import { getTripChanges } from "./trip-changes"
@@ -28,7 +32,10 @@ beforeEach(() => {
   vi.setSystemTime(NOW)
   supabase = fakeSupabase()
   vi.mocked(createClient).mockResolvedValue(supabase as never)
-  supabase.auth.getUser.mockResolvedValue({ data: { user: { id: "u1" } }, error: null })
+  supabase.auth.getUser.mockResolvedValue({
+    data: { user: { id: "u1" } },
+    error: null,
+  })
   vi.mocked(listChangeLog).mockResolvedValue(ok([{ id: 12 }]) as never)
   vi.mocked(listItems).mockResolvedValue(ok(["item"]) as never)
   vi.mocked(listExpenses).mockResolvedValue(ok(["expense"]) as never)
@@ -46,10 +53,14 @@ function logEntries(
   error?: object
 ) {
   const query = fakeQuery({
-    data: entries?.map((entry) => ({ created_at: NOW.toISOString(), ...entry })) ?? null,
+    data:
+      entries?.map((entry) => ({ created_at: NOW.toISOString(), ...entry })) ??
+      null,
     error,
   })
-  supabase.from.mockReturnValueOnce(fakeQuery({ data: { user_id: "u1" } })).mockReturnValueOnce(query)
+  supabase.from
+    .mockReturnValueOnce(fakeQuery({ data: { user_id: "u1" } }))
+    .mockReturnValueOnce(query)
   return query
 }
 
@@ -57,7 +68,10 @@ describe("getTripChanges", () => {
   it("returns the latest cursor when the page first loads", async () => {
     const query = logEntries([{ id: 41, action: "item_added" }])
 
-    expect(await getTripChanges(TRIP)).toEqual({ ok: true, data: { cursor: 41 } })
+    expect(await getTripChanges(TRIP)).toEqual({
+      ok: true,
+      data: { cursor: 41 },
+    })
     expect(query.calls).toContainEqual(["limit", [1]])
     expect(listItems).not.toHaveBeenCalled()
   })
@@ -65,14 +79,23 @@ describe("getTripChanges", () => {
   it("starts from 0 for a trip with no log yet", async () => {
     logEntries([])
 
-    expect(await getTripChanges(TRIP)).toEqual({ ok: true, data: { cursor: 0 } })
+    expect(await getTripChanges(TRIP)).toEqual({
+      ok: true,
+      data: { cursor: 0 },
+    })
   })
 
   it("reports nothing when nothing changed, keeping the cursor", async () => {
     const query = logEntries([])
 
-    expect(await getTripChanges(TRIP, 41)).toEqual({ ok: true, data: { cursor: 41, seen: [], readAt: NOW.getTime() } })
-    expect(query.calls).toContainEqual(["or", [expect.stringMatching(/^id\.gt\.41,created_at\.gte\./)]])
+    expect(await getTripChanges(TRIP, 41)).toEqual({
+      ok: true,
+      data: { cursor: 41, seen: [], readAt: NOW.getTime() },
+    })
+    expect(query.calls).toContainEqual([
+      "or",
+      [expect.stringMatching(/^id\.gt\.41,created_at\.gte\./)],
+    ])
     expect(listChangeLog).not.toHaveBeenCalled()
   })
 
@@ -81,7 +104,10 @@ describe("getTripChanges", () => {
 
     await getTripChanges(TRIP, 41, [], NOW.getTime() - 5_000)
 
-    expect(query.calls).toContainEqual(["or", ["id.gt.41,created_at.gte.2026-12-17T09:59:55.000Z"]])
+    expect(query.calls).toContainEqual([
+      "or",
+      ["id.gt.41,created_at.gte.2026-12-17T09:59:55.000Z"],
+    ])
   })
 
   it("re-reads the last 30 seconds when there is no previous check", async () => {
@@ -89,21 +115,33 @@ describe("getTripChanges", () => {
 
     await getTripChanges(TRIP, 41)
 
-    expect(query.calls).toContainEqual(["or", ["id.gt.41,created_at.gte.2026-12-17T10:00:00.000Z"]])
+    expect(query.calls).toContainEqual([
+      "or",
+      ["id.gt.41,created_at.gte.2026-12-17T10:00:00.000Z"],
+    ])
   })
 
   it("looks back to the previous check however long ago it was, but never forward", async () => {
     const tooOld = logEntries([])
     await getTripChanges(TRIP, 41, [], NOW.getTime() - 3_600_000)
-    expect(tooOld.calls).toContainEqual(["or", ["id.gt.41,created_at.gte.2026-12-17T09:00:00.000Z"]])
+    expect(tooOld.calls).toContainEqual([
+      "or",
+      ["id.gt.41,created_at.gte.2026-12-17T09:00:00.000Z"],
+    ])
 
     const future = logEntries([])
     await getTripChanges(TRIP, 41, [], NOW.getTime() + 3_600_000)
-    expect(future.calls).toContainEqual(["or", ["id.gt.41,created_at.gte.2026-12-17T10:00:00.000Z"]])
+    expect(future.calls).toContainEqual([
+      "or",
+      ["id.gt.41,created_at.gte.2026-12-17T10:00:00.000Z"],
+    ])
   })
 
   it("sends back at most the 500 newest ids", async () => {
-    const entries = Array.from({ length: 600 }, (_, index) => ({ id: 700 - index, action: "item_added" }))
+    const entries = Array.from({ length: 600 }, (_, index) => ({
+      id: 700 - index,
+      action: "item_added",
+    }))
     logEntries(entries)
 
     const result = await getTripChanges(TRIP, 100, [])
@@ -124,7 +162,13 @@ describe("getTripChanges", () => {
 
     expect(await getTripChanges(TRIP, 42)).toEqual({
       ok: true,
-      data: { cursor: 43, seen: [43, 42, 41], readAt: NOW.getTime(), items: ["item"], log: [{ id: 12 }] },
+      data: {
+        cursor: 43,
+        seen: [43, 42, 41],
+        readAt: NOW.getTime(),
+        items: ["item"],
+        log: [{ id: 12 }],
+      },
     })
     expect(listChangeLog).toHaveBeenCalledWith(TRIP, [43])
     expect(listExpenses).not.toHaveBeenCalled()
@@ -150,7 +194,10 @@ describe("getTripChanges", () => {
 
     const result = await getTripChanges(TRIP, 41, [43, 42])
 
-    expect(result).toMatchObject({ ok: true, data: { cursor: 44, seen: [44, 43] } })
+    expect(result).toMatchObject({
+      ok: true,
+      data: { cursor: 44, seen: [44, 43] },
+    })
   })
 
   it("does not report recent entries the page has already handled", async () => {
@@ -176,7 +223,13 @@ describe("getTripChanges", () => {
 
     expect(await getTripChanges(TRIP, 41)).toEqual({
       ok: true,
-      data: { cursor: 43, seen: [43, 42], readAt: NOW.getTime(), items: ["item"], log: [{ id: 12 }] },
+      data: {
+        cursor: 43,
+        seen: [43, 42],
+        readAt: NOW.getTime(),
+        items: ["item"],
+        log: [{ id: 12 }],
+      },
     })
     expect(listChangeLog).toHaveBeenCalledWith(TRIP, [43, 42])
     expect(listExpenses).not.toHaveBeenCalled()
@@ -211,7 +264,12 @@ describe("getTripChanges", () => {
 
     expect(await getTripChanges(TRIP, 50)).toMatchObject({
       ok: true,
-      data: { cursor: 51, members: ["member"], expenses: ["expense"], log: [{ id: 12 }] },
+      data: {
+        cursor: 51,
+        members: ["member"],
+        expenses: ["expense"],
+        log: [{ id: 12 }],
+      },
     })
     expect(listItems).not.toHaveBeenCalled()
     expect(listTripInvitations).not.toHaveBeenCalled()
@@ -244,18 +302,27 @@ describe("getTripChanges", () => {
   it("says Trip not found for a trip the user is not on", async () => {
     supabase.from.mockReturnValueOnce(fakeQuery({ data: null }))
 
-    expect(await getTripChanges(TRIP, 1)).toEqual({ ok: false, error: "Trip not found" })
+    expect(await getTripChanges(TRIP, 1)).toEqual({
+      ok: false,
+      error: "Trip not found",
+    })
   })
 
   it("passes on an error reading the log", async () => {
     logEntries(null, { message: "timeout" })
 
-    expect(await getTripChanges(TRIP, 1)).toEqual({ ok: false, error: "Something went wrong. Please try again." })
+    expect(await getTripChanges(TRIP, 1)).toEqual({
+      ok: false,
+      error: "Something went wrong. Please try again.",
+    })
   })
 
   it("passes on an error reading a changed list", async () => {
     logEntries([{ id: 2, action: "member_invited" }])
-    vi.mocked(listTripInvitations).mockResolvedValue({ ok: false, error: "boom" })
+    vi.mocked(listTripInvitations).mockResolvedValue({
+      ok: false,
+      error: "boom",
+    })
 
     expect(await getTripChanges(TRIP, 1)).toEqual({ ok: false, error: "boom" })
   })
@@ -263,7 +330,9 @@ describe("getTripChanges", () => {
 
 // A change log table where each row becomes visible when it commits, not when it is numbered, and
 // that answers the filters getTripChanges uses (gt, or, order, limit, eq).
-function changeLogTable(rows: { id: number; action: string; created_at: string }[]) {
+function changeLogTable(
+  rows: { id: number; action: string; created_at: string }[]
+) {
   const query = {
     filters: [] as ((row: (typeof rows)[number]) => boolean)[],
     max: Infinity,
@@ -279,8 +348,11 @@ function changeLogTable(rows: { id: number; action: string; created_at: string }
       return query
     },
     or: (expression: string) => {
-      const [, id = "", since = ""] = /^id\.gt\.(\d+),created_at\.gte\.(.+)$/.exec(expression) ?? []
-      query.filters.push((row) => row.id > Number(id) || row.created_at >= since)
+      const [, id = "", since = ""] =
+        /^id\.gt\.(\d+),created_at\.gte\.(.+)$/.exec(expression) ?? []
+      query.filters.push(
+        (row) => row.id > Number(id) || row.created_at >= since
+      )
       return query
     },
     then: (resolve: (result: unknown) => void) => {
@@ -300,7 +372,11 @@ describe("getTripChanges with a change that commits out of order", () => {
   const ms = (seconds: number) => at(seconds).getTime()
 
   // Id 41 was numbered first (and its transaction began first), but id 42 commits first.
-  const expense = { id: 42, action: "expense_recorded", created_at: at(1).toISOString() }
+  const expense = {
+    id: 42,
+    action: "expense_recorded",
+    created_at: at(1).toISOString(),
+  }
   const item = { id: 41, action: "item_added", created_at: at(0).toISOString() }
 
   // Runs one check, at the given time, against the rows that are committed so far.
@@ -325,7 +401,11 @@ describe("getTripChanges with a change that commits out of order", () => {
     expect(listItems).not.toHaveBeenCalled()
 
     // Item 41 commits after the page's cursor moved to 42.
-    const second = await check(10, [expense, item], { cursor: 42, seen: [42], readAt: ms(5) })
+    const second = await check(10, [expense, item], {
+      cursor: 42,
+      seen: [42],
+      readAt: ms(5),
+    })
     expect(second).toMatchObject({
       ok: true,
       data: { cursor: 42, seen: [42, 41], readAt: ms(10), items: ["item"] },
@@ -334,7 +414,13 @@ describe("getTripChanges with a change that commits out of order", () => {
     expect(listExpenses).toHaveBeenCalledOnce()
 
     // The next check does not report either entry again.
-    expect(await check(15, [expense, item], { cursor: 42, seen: [42, 41], readAt: ms(10) })).toEqual({
+    expect(
+      await check(15, [expense, item], {
+        cursor: 42,
+        seen: [42, 41],
+        readAt: ms(10),
+      })
+    ).toEqual({
       ok: true,
       data: { cursor: 42, seen: [42, 41], readAt: ms(15) },
     })
@@ -343,33 +429,56 @@ describe("getTripChanges with a change that commits out of order", () => {
 
   it("delivers entry 41 after a long gap between checks, such as a tab in the background", async () => {
     const first = await check(5, [expense], { cursor: 40, seen: [] })
-    expect(first).toMatchObject({ ok: true, data: { cursor: 42, readAt: ms(5) } })
+    expect(first).toMatchObject({
+      ok: true,
+      data: { cursor: 42, readAt: ms(5) },
+    })
 
     // Item 41 commits at 20 s, but the page does not check again until 5 minutes later.
-    const second = await check(300, [expense, item], { cursor: 42, seen: [42], readAt: ms(5) })
+    const second = await check(300, [expense, item], {
+      cursor: 42,
+      seen: [42],
+      readAt: ms(5),
+    })
 
-    expect(second).toMatchObject({ ok: true, data: { cursor: 42, items: ["item"] } })
+    expect(second).toMatchObject({
+      ok: true,
+      data: { cursor: 42, items: ["item"] },
+    })
     expect(listChangeLog).toHaveBeenLastCalledWith(TRIP, [41])
   })
 
   it("delivers entry 41 after a gap of hours, such as a sleeping laptop", async () => {
-    const result = await check(4 * 3_600, [expense, item], { cursor: 42, seen: [42], readAt: ms(5) })
+    const result = await check(4 * 3_600, [expense, item], {
+      cursor: 42,
+      seen: [42],
+      readAt: ms(5),
+    })
 
-    expect(result).toMatchObject({ ok: true, data: { cursor: 42, seen: [], items: ["item"] } })
+    expect(result).toMatchObject({
+      ok: true,
+      data: { cursor: 42, seen: [], items: ["item"] },
+    })
     expect(listChangeLog).toHaveBeenLastCalledWith(TRIP, [41])
   })
 
   it("stops re-reading an entry once it is older than the window", async () => {
     const result = await check(32, [expense], { cursor: 42, seen: [] })
 
-    expect(result).toEqual({ ok: true, data: { cursor: 42, seen: [], readAt: ms(32) } })
+    expect(result).toEqual({
+      ok: true,
+      data: { cursor: 42, seen: [], readAt: ms(32) },
+    })
   })
 
   it("does not send the first check's recent entries as changes", async () => {
     // The page was rendered with cursor 42 at 5 s; entry 41 had committed by then.
     const result = await check(10, [expense, item], { cursor: 42 })
 
-    expect(result).toEqual({ ok: true, data: { cursor: 42, seen: [42, 41], readAt: ms(10) } })
+    expect(result).toEqual({
+      ok: true,
+      data: { cursor: 42, seen: [42, 41], readAt: ms(10) },
+    })
     expect(listChangeLog).not.toHaveBeenCalled()
   })
 })

@@ -3,7 +3,12 @@
 import Link from "next/link"
 import { useParams, usePathname } from "next/navigation"
 
-import { activityPath, expensesPath, itineraryPath, tripPath } from "@/lib/paths"
+import {
+  activityPath,
+  expensesPath,
+  itineraryPath,
+  tripPath,
+} from "@/lib/paths"
 
 // The pages of one trip, in the order they are shown.
 const TRIP_PAGES = [

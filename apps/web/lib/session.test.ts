@@ -13,7 +13,12 @@ vi.mock("next/navigation", () => ({
   }),
 }))
 
-const SARA = { id: "u1", name: "Sara", email: "sara@example.com", needsSetup: false }
+const SARA = {
+  id: "u1",
+  name: "Sara",
+  email: "sara@example.com",
+  needsSetup: false,
+}
 
 beforeEach(() => {
   vi.mocked(getCurrentUser).mockResolvedValue(SARA)
@@ -48,6 +53,9 @@ describe("requireUser", () => {
   it("lets them finish signing up on the invitations page", async () => {
     vi.mocked(getCurrentUser).mockResolvedValue({ ...SARA, needsSetup: true })
 
-    expect(await requireUser("/invitations")).toEqual({ ...SARA, needsSetup: true })
+    expect(await requireUser("/invitations")).toEqual({
+      ...SARA,
+      needsSetup: true,
+    })
   })
 })

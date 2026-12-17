@@ -49,7 +49,11 @@ export function AcceptInvitationButton({
   return (
     <div className="flex w-full flex-col gap-3">
       <Button className="w-full" onClick={accept} disabled={isAccepting}>
-        {isAccepting ? <Spinner data-icon="inline-start" /> : <CheckIcon data-icon="inline-start" />}
+        {isAccepting ? (
+          <Spinner data-icon="inline-start" />
+        ) : (
+          <CheckIcon data-icon="inline-start" />
+        )}
         Accept invitation
       </Button>
       {error && (

@@ -19,7 +19,10 @@ export async function AppHeader() {
         <div className="flex items-center gap-6">
           <Logo />
           {canBrowse && (
-            <nav aria-label="Main" className="hidden items-center gap-1 sm:flex">
+            <nav
+              aria-label="Main"
+              className="hidden items-center gap-1 sm:flex"
+            >
               <Button variant="ghost" size="sm" asChild>
                 <Link href={MY_TRIPS_PATH}>My trips</Link>
               </Button>

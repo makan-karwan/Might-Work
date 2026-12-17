@@ -23,7 +23,10 @@ export function TripStatusBadge({
 }) {
   return (
     <Badge variant="secondary" className={className}>
-      <span aria-hidden className={cn("size-1.5 rounded-full", DOT_COLORS[status])} />
+      <span
+        aria-hidden
+        className={cn("size-1.5 rounded-full", DOT_COLORS[status])}
+      />
       {TRIP_STATUS_LABELS[status]}
     </Badge>
   )

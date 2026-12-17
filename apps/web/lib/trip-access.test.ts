@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it } from "vitest"
 
-import { fakeQuery, fakeSupabase, type FakeSupabase } from "@/lib/testing/fake-supabase"
+import {
+  fakeQuery,
+  fakeSupabase,
+  type FakeSupabase,
+} from "@/lib/testing/fake-supabase"
 
 import { getUserId, isId, requireTripMember } from "./trip-access"
 
@@ -12,7 +16,10 @@ beforeEach(() => {
 })
 
 function logInAs(id: string) {
-  supabase.auth.getUser.mockResolvedValue({ data: { user: { id } }, error: null })
+  supabase.auth.getUser.mockResolvedValue({
+    data: { user: { id } },
+    error: null,
+  })
 }
 
 describe("isId", () => {
@@ -80,7 +87,9 @@ describe("requireTripMember", () => {
 
   it("passes on database errors", async () => {
     logInAs("u1")
-    supabase.from.mockReturnValueOnce(fakeQuery({ data: null, error: { message: "timeout" } }))
+    supabase.from.mockReturnValueOnce(
+      fakeQuery({ data: null, error: { message: "timeout" } })
+    )
 
     expect(await requireTripMember(supabase as never, TRIP)).toEqual({
       ok: false,

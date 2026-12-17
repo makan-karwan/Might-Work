@@ -245,18 +245,30 @@ describe("check-out date (US-09)", () => {
     checkOutDate: "2027-01-12",
   }
 
-  it.each(["2027-01-10", "2027-01-12"])("accepts %s, from check-in to the last day", (date) => {
-    const result = validateItemDraft({ ...hotel, checkOutDate: date }, TRIP_BOUNDS)
+  it.each(["2027-01-10", "2027-01-12"])(
+    "accepts %s, from check-in to the last day",
+    (date) => {
+      const result = validateItemDraft(
+        { ...hotel, checkOutDate: date },
+        TRIP_BOUNDS
+      )
 
-    expect(result.ok && result.data.checkOutDate).toBe(date)
-  })
+      expect(result.ok && result.data.checkOutDate).toBe(date)
+    }
+  )
 
   it.each([
     ["", "Choose a check-out date."],
     ["2027-02-30", "Choose a check-out date."],
-    ["2027-01-13", "The check-out date must be within the trip dates (2027-01-10 to 2027-01-12)."],
+    [
+      "2027-01-13",
+      "The check-out date must be within the trip dates (2027-01-10 to 2027-01-12).",
+    ],
   ])("refuses %j", (checkOutDate, error) => {
-    expect(validateItemDraft({ ...hotel, checkOutDate }, TRIP_BOUNDS)).toEqual({ ok: false, error })
+    expect(validateItemDraft({ ...hotel, checkOutDate }, TRIP_BOUNDS)).toEqual({
+      ok: false,
+      error,
+    })
   })
 
   it("refuses a check-out before the check-in", () => {
@@ -291,14 +303,19 @@ describe("notes and links in the form (US-14)", () => {
   })
 
   it("removes a note and link that were cleared", () => {
-    const result = validateItemDraft({ ...draft, note: "  ", url: "" }, TRIP_BOUNDS)
+    const result = validateItemDraft(
+      { ...draft, note: "  ", url: "" },
+      TRIP_BOUNDS
+    )
 
     expect(result.ok && result.data.note).toBeUndefined()
     expect(result.ok && result.data.url).toBeUndefined()
   })
 
   it("refuses an incomplete link", () => {
-    expect(validateItemDraft({ ...draft, url: "https:example.org" }, TRIP_BOUNDS)).toEqual({
+    expect(
+      validateItemDraft({ ...draft, url: "https:example.org" }, TRIP_BOUNDS)
+    ).toEqual({
       ok: false,
       error: "Enter a full web link, such as https://example.com.",
     })
@@ -517,7 +534,9 @@ describe("confirming overlaps with Save anyway (US-13)", () => {
 
   it("asks again when another member adds a new overlap after the warning", () => {
     expect(areOverlapsConfirmed([museum, lunch], ["museum"])).toBe(false)
-    expect(areOverlapsConfirmed([museum, lunch], ["museum", "lunch"])).toBe(true)
+    expect(areOverlapsConfirmed([museum, lunch], ["museum", "lunch"])).toBe(
+      true
+    )
   })
 
   it("does not ask again when an overlap is gone", () => {

@@ -58,7 +58,13 @@ type Props = {
 
 type ActiveForm =
   | { mode: "add"; draft: ItemDraft; formKey: string }
-  | { mode: "edit"; itemId: string; itemVersion: string; draft: ItemDraft; formKey: string }
+  | {
+      mode: "edit"
+      itemId: string
+      itemVersion: string
+      draft: ItemDraft
+      formKey: string
+    }
 
 type KindFilter = "all" | ItemKind
 
@@ -447,7 +453,9 @@ export function ItinerarySection({
             existingItems={items}
             mode={activeForm.mode}
             itemId={activeForm.mode === "edit" ? activeForm.itemId : undefined}
-            itemVersion={activeForm.mode === "edit" ? activeForm.itemVersion : undefined}
+            itemVersion={
+              activeForm.mode === "edit" ? activeForm.itemVersion : undefined
+            }
             initialDraft={activeForm.draft}
             onSaved={handleSaved}
             onItemsLoaded={setItems}
@@ -592,7 +600,7 @@ export function ItinerarySection({
                             <span
                               aria-hidden
                               className={cn(
-                                "absolute top-8 -bottom-5 right-1 w-px",
+                                "absolute top-8 right-1 -bottom-5 w-px",
                                 itemHasConflict
                                   ? "bg-amber-500/60"
                                   : "bg-border"

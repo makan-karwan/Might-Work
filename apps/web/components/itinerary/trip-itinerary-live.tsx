@@ -20,10 +20,7 @@ import { useTripLiveUpdates } from "@/hooks/use-trip-live-updates"
 import { listTripInvitations, type TripInvitation } from "@/lib/invitations"
 import type { ItineraryItem } from "@/lib/itinerary"
 import { formatTripDateRange, listTripDates } from "@/lib/itinerary-view"
-import {
-  applyLiveTripChanges,
-  deriveLiveTripStatus,
-} from "@/lib/live-updates"
+import { applyLiveTripChanges, deriveLiveTripStatus } from "@/lib/live-updates"
 import { itineraryExportPath } from "@/lib/paths"
 import type { Result } from "@/lib/result"
 import { safeCall } from "@/lib/safe-call"
@@ -62,9 +59,7 @@ export function TripItineraryLive({
     }
     if (changes.members || changes.invitations || changes.items) {
       const knownPending = invitations.ok ? invitations.data.length : undefined
-      setTrip((current) =>
-        applyLiveTripChanges(current, changes, knownPending)
-      )
+      setTrip((current) => applyLiveTripChanges(current, changes, knownPending))
     }
   }
 

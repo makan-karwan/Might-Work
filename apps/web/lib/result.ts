@@ -1,7 +1,8 @@
 // What every backend function returns, so the frontend can show either the data or a message.
 //   const result = await createTrip(...)
 //   if (!result.ok) showError(result.error)
-export type Result<T = null> = { ok: true; data: T } | { ok: false; error: string }
+export type Result<T = null> =
+  { ok: true; data: T } | { ok: false; error: string }
 
 export function success<T>(data: T): Result<T> {
   return { ok: true, data }
@@ -16,7 +17,9 @@ export const SOMETHING_WENT_WRONG = "Something went wrong. Please try again."
 
 // For database errors we did not write ourselves: their text can name tables and access rules,
 // so it goes to the server log and the user sees a general message instead.
-export function unexpectedError<T = never>(error: { message: string }): Result<T> {
+export function unexpectedError<T = never>(error: {
+  message: string
+}): Result<T> {
   console.error(error)
   return failure(SOMETHING_WENT_WRONG)
 }

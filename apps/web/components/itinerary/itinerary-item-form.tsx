@@ -99,12 +99,15 @@ const LOCATION_PLACEHOLDERS: Record<ItemKind, string> = {
 }
 
 const SAVE_FALLBACK_ERROR = "Could not save the item. Please try again."
-const ITEM_DELETED_ERROR = "Another member has deleted this item, so it can no longer be changed."
+const ITEM_DELETED_ERROR =
+  "Another member has deleted this item, so it can no longer be changed."
 
 // Renders the matching icon for each itinerary item category.
 function KindIcon({ kind }: { kind: ItemKind }) {
-  if (kind === "transport") return <PlaneIcon className="size-3.5" aria-hidden />
-  if (kind === "lodging") return <BedDoubleIcon className="size-3.5" aria-hidden />
+  if (kind === "transport")
+    return <PlaneIcon className="size-3.5" aria-hidden />
+  if (kind === "lodging")
+    return <BedDoubleIcon className="size-3.5" aria-hidden />
   return <CompassIcon className="size-3.5" aria-hidden />
 }
 
@@ -122,7 +125,10 @@ export function ItineraryItemForm({
 }: Props) {
   const [draft, setDraft] = useState<ItemDraft>(initialDraft)
   // The saved item the member's changes are based on.
-  const [opened, setOpened] = useState({ draft: initialDraft, version: itemVersion })
+  const [opened, setOpened] = useState({
+    draft: initialDraft,
+    version: itemVersion,
+  })
   // Set once another member's changes were added to the form: the fields both of them changed.
   const [mergedClashes, setMergedClashes] = useState<FieldClash[] | null>(null)
   // The overlapping items the member was warned about when they last pressed save (US-13).
@@ -137,7 +143,8 @@ export function ItineraryItemForm({
     editedItemId
   )
   const hasConflict = overlappingItems.length > 0
-  const conflictAcknowledged = hasConflict && areOverlapsConfirmed(overlappingItems, warnedItemIds)
+  const conflictAcknowledged =
+    hasConflict && areOverlapsConfirmed(overlappingItems, warnedItemIds)
 
   // Normalizes a valid freeform time ("9:30" or "2:15 pm") to "HH:MM" when leaving the field.
   function formatTimeOnBlur(key: "startTime" | "endTime") {
@@ -169,7 +176,10 @@ export function ItineraryItemForm({
 
   // Compares the form with the trip's latest items, because another member may have changed the plan
   // since it was opened. False when the member has to look at something first, which the form shows.
-  function isReadyToSave(input: ItemInput, latestItems: readonly ItineraryItem[]): boolean {
+  function isReadyToSave(
+    input: ItemInput,
+    latestItems: readonly ItineraryItem[]
+  ): boolean {
     const current = latestItems.find((item) => item.id === editedItemId)
     if (editedItemId && !current) {
       setError(ITEM_DELETED_ERROR)
@@ -464,14 +474,22 @@ export function ItineraryItemForm({
               <UsersIcon />
               <AlertTitle>Another member changed this item</AlertTitle>
               <AlertDescription>
-                <p>Their changes are now in the form too. Check the item, then save again.</p>
+                <p>
+                  Their changes are now in the form too. Check the item, then
+                  save again.
+                </p>
                 {mergedClashes.length > 0 && (
                   <>
-                    <p>You both changed these, and the form has your version:</p>
+                    <p>
+                      You both changed these, and the form has your version:
+                    </p>
                     <ul className="list-disc ps-5">
                       {mergedClashes.map(({ label, theirs }) => (
                         <li key={label} className="break-words">
-                          {label}: {theirs ? `they wrote “${theirs}”` : "they removed it"}
+                          {label}:{" "}
+                          {theirs
+                            ? `they wrote “${theirs}”`
+                            : "they removed it"}
                         </li>
                       ))}
                     </ul>

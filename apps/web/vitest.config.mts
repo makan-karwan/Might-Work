@@ -12,7 +12,9 @@ export default defineConfig({
     alias: {
       "@": fileURLToPath(new URL(".", import.meta.url)),
       // "server-only" throws outside the Next.js build; tests may import server code.
-      "server-only": fileURLToPath(new URL("./lib/testing/empty-module.ts", import.meta.url)),
+      "server-only": fileURLToPath(
+        new URL("./lib/testing/empty-module.ts", import.meta.url)
+      ),
     },
   },
   test: {

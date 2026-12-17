@@ -4,7 +4,13 @@
 // the trip's current members who had joined when it was recorded (createdAt); see computeBalances
 // in lib/balances.ts for who owes whom.
 
-import { cleanText, failure, success, unexpectedError, type Result } from "@/lib/result"
+import {
+  cleanText,
+  failure,
+  success,
+  unexpectedError,
+  type Result,
+} from "@/lib/result"
 import { createClient } from "@/lib/supabase/server"
 import { isId, requireTripMember } from "@/lib/trip-access"
 
@@ -43,7 +49,9 @@ export async function recordExpense(
 ): Promise<Result<Expense>> {
   const description = cleanText(input?.description)
   if (!description || description.length > MAX_DESCRIPTION_LENGTH) {
-    return failure(`Enter a description (up to ${MAX_DESCRIPTION_LENGTH} characters).`)
+    return failure(
+      `Enter a description (up to ${MAX_DESCRIPTION_LENGTH} characters).`
+    )
   }
   const amount = input.amount
   if (typeof amount !== "number" || !(amount > 0) || amount > MAX_AMOUNT) {
@@ -52,7 +60,8 @@ export async function recordExpense(
   if (Math.round(amount * 100) !== Number((amount * 100).toFixed(6))) {
     return failure("The amount can have at most 2 decimals.")
   }
-  if (input.paidBy !== undefined && !isId(input.paidBy)) return failure("Choose who paid.")
+  if (input.paidBy !== undefined && !isId(input.paidBy))
+    return failure("Choose who paid.")
   if (input.date !== undefined && !DATE_PATTERN.test(String(input.date))) {
     return failure("Choose a date.")
   }

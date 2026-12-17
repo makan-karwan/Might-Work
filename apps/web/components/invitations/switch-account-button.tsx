@@ -32,7 +32,11 @@ export function SwitchAccountButton({ returnTo }: { returnTo: string }) {
 
   return (
     <Button variant="outline" onClick={switchAccount} disabled={isLoggingOut}>
-      {isLoggingOut ? <Spinner data-icon="inline-start" /> : <LogOutIcon data-icon="inline-start" />}
+      {isLoggingOut ? (
+        <Spinner data-icon="inline-start" />
+      ) : (
+        <LogOutIcon data-icon="inline-start" />
+      )}
       Use another account
     </Button>
   )

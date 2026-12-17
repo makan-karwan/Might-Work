@@ -57,15 +57,26 @@ describe("updateSession", () => {
   it("gives Supabase the cookies from the request", async () => {
     await updateSession(requestWithCookie("sb-token=abc"))
 
-    expect(passedCookieMethods().getAll()).toEqual([{ name: "sb-token", value: "abc" }])
+    expect(passedCookieMethods().getAll()).toEqual([
+      { name: "sb-token", value: "abc" },
+    ])
   })
 
   it("puts refreshed cookies and no-cache headers on the response", async () => {
     const request = requestWithCookie("sb-token=old")
     getUser.mockImplementation(async () => {
       passedCookieMethods().setAll!(
-        [{ name: "sb-token", value: "new", options: { path: "/", httpOnly: true } }],
-        { "Cache-Control": "private, no-cache, no-store, must-revalidate, max-age=0" }
+        [
+          {
+            name: "sb-token",
+            value: "new",
+            options: { path: "/", httpOnly: true },
+          },
+        ],
+        {
+          "Cache-Control":
+            "private, no-cache, no-store, must-revalidate, max-age=0",
+        }
       )
       return { data: { user: null }, error: null }
     })
@@ -73,14 +84,21 @@ describe("updateSession", () => {
     const response = await updateSession(request)
 
     expect(request.cookies.get("sb-token")?.value).toBe("new")
-    expect(response.cookies.get("sb-token")).toMatchObject({ value: "new", path: "/", httpOnly: true })
-    expect(response.headers.get("Cache-Control")).toBe("private, no-cache, no-store, must-revalidate, max-age=0")
+    expect(response.cookies.get("sb-token")).toMatchObject({
+      value: "new",
+      path: "/",
+      httpOnly: true,
+    })
+    expect(response.headers.get("Cache-Control")).toBe(
+      "private, no-cache, no-store, must-revalidate, max-age=0"
+    )
   })
 
   describe("trip pages (US-12, NFR-03)", () => {
     const open = (path: string, method = "GET") =>
       updateSession(new NextRequest(`http://localhost:3000${path}`, { method }))
-    const refusedTo = (response: Response) => response.headers.get("x-middleware-rewrite")
+    const refusedTo = (response: Response) =>
+      response.headers.get("x-middleware-rewrite")
 
     beforeEach(() => {
       getUser.mockResolvedValue({ data: { user: { id: "u1" } }, error: null })
@@ -93,28 +111,41 @@ describe("updateSession", () => {
       expect(from).toHaveBeenCalledWith("trip_members")
     })
 
-    it.each([`/trips/${TRIP}`, `/trips/${TRIP}/itinerary`, `/trips/${TRIP}/expenses`])(
+    it.each([
+      `/trips/${TRIP}`,
+      `/trips/${TRIP}/itinerary`,
+      `/trips/${TRIP}/expenses`,
+    ])(
       "shows the 403 page to someone who is not on the trip (%s)",
       async (path) => {
         from.mockReturnValueOnce(fakeQuery({ data: null }))
 
-        expect(refusedTo(await open(path))).toBe("http://localhost:3000/no-access")
+        expect(refusedTo(await open(path))).toBe(
+          "http://localhost:3000/no-access"
+        )
       }
     )
 
     it("refuses an address that is not a trip without asking the database", async () => {
-      expect(refusedTo(await open("/trips/nonsense"))).toBe("http://localhost:3000/no-access")
+      expect(refusedTo(await open("/trips/nonsense"))).toBe(
+        "http://localhost:3000/no-access"
+      )
       expect(from).not.toHaveBeenCalled()
     })
 
     it("keeps the refreshed session when it refuses", async () => {
       from.mockReturnValueOnce(fakeQuery({ data: null }))
       getUser.mockImplementation(async () => {
-        passedCookieMethods().setAll!([{ name: "sb-token", value: "new", options: { path: "/" } }], {})
+        passedCookieMethods().setAll!(
+          [{ name: "sb-token", value: "new", options: { path: "/" } }],
+          {}
+        )
         return { data: { user: { id: "u1" } }, error: null }
       })
 
-      expect((await open(`/trips/${TRIP}`)).cookies.get("sb-token")?.value).toBe("new")
+      expect(
+        (await open(`/trips/${TRIP}`)).cookies.get("sb-token")?.value
+      ).toBe("new")
     })
 
     it("leaves it to the page when the check fails", async () => {

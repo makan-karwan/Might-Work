@@ -19,11 +19,20 @@ import { countLabel } from "@/lib/trip-display"
 
 // Invitations waiting for the logged-in user (US-07): on My trips and on the invitations page.
 // Each one opens the invitation, where it can be accepted.
-export function InvitationList({ invitations }: { invitations: MyInvitation[] }) {
+export function InvitationList({
+  invitations,
+}: {
+  invitations: MyInvitation[]
+}) {
   return (
     <ItemGroup className="gap-3">
       {invitations.map((invitation) => (
-        <Item key={invitation.id} role="listitem" variant="outline" className="bg-card">
+        <Item
+          key={invitation.id}
+          role="listitem"
+          variant="outline"
+          className="bg-card"
+        >
           <ItemMedia variant="icon">
             <MailIcon aria-hidden />
           </ItemMedia>

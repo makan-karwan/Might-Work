@@ -380,13 +380,16 @@ export function ItineraryItemCard({
 
               {item.location && (
                 <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
-                  <MapPinIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+                  <MapPinIcon
+                    className="mt-0.5 size-3.5 shrink-0"
+                    aria-hidden
+                  />
                   <span className="break-words">{item.location}</span>
                 </p>
               )}
 
               {item.note && (
-                <p className="border-s-2 border-primary/40 bg-muted/40 px-3 py-2 font-sans text-xs whitespace-pre-wrap break-words text-muted-foreground">
+                <p className="border-s-2 border-primary/40 bg-muted/40 px-3 py-2 font-sans text-xs break-words whitespace-pre-wrap text-muted-foreground">
                   {item.note}
                 </p>
               )}
@@ -396,7 +399,7 @@ export function ItineraryItemCard({
           </div>
 
           {/* Perforated ticket stub (right on desktop, bottom on mobile). */}
-          <div className="relative flex flex-col justify-between gap-4 border-t border-dashed border-border bg-muted/35 p-4 sm:border-t-0 sm:border-s sm:p-5">
+          <div className="relative flex flex-col justify-between gap-4 border-t border-dashed border-border bg-muted/35 p-4 sm:border-s sm:border-t-0 sm:p-5">
             {/* Circular ticket punch notches on the tear line (desktop). */}
             <span
               aria-hidden
@@ -540,8 +543,11 @@ export function ItineraryItemCard({
 
           {item.note && (
             <div className="flex items-start gap-2 border-s-2 border-amber-500/60 bg-muted/40 px-3 py-2 font-sans text-xs text-muted-foreground">
-              <StickyNoteIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-              <p className="min-w-0 whitespace-pre-wrap break-words">
+              <StickyNoteIcon
+                className="mt-0.5 size-3.5 shrink-0"
+                aria-hidden
+              />
+              <p className="min-w-0 break-words whitespace-pre-wrap">
                 {item.note}
               </p>
             </div>
@@ -610,7 +616,7 @@ export function ItineraryItemCard({
         {item.note && (
           <div className="flex items-start gap-2 border-s-2 border-emerald-600/40 bg-muted/35 px-3 py-2 text-sm text-muted-foreground">
             <StickyNoteIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-            <p className="min-w-0 whitespace-pre-wrap break-words">
+            <p className="min-w-0 break-words whitespace-pre-wrap">
               {item.note}
             </p>
           </div>

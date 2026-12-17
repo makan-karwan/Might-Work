@@ -20,12 +20,14 @@ const nextConfig: NextConfig = {
   },
   // City photos come from Wikimedia Commons (lib/city-photos.ts); only those may be shown.
   images: {
-    remotePatterns: ["upload.wikimedia.org", "thumb.wikimedia.org"].map((hostname) => ({
-      protocol: "https" as const,
-      hostname,
-      pathname: "/wikipedia/commons/**",
-      search: "",
-    })),
+    remotePatterns: ["upload.wikimedia.org", "thumb.wikimedia.org"].map(
+      (hostname) => ({
+        protocol: "https" as const,
+        hostname,
+        pathname: "/wikipedia/commons/**",
+        search: "",
+      })
+    ),
   },
 }
 

@@ -2,9 +2,19 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { addCityPhoto } from "@/lib/city-photos"
 import { createClient } from "@/lib/supabase/server"
-import { fakeQuery, fakeSupabase, type FakeSupabase } from "@/lib/testing/fake-supabase"
+import {
+  fakeQuery,
+  fakeSupabase,
+  type FakeSupabase,
+} from "@/lib/testing/fake-supabase"
 
-import { createTrip, deleteTrip, getTrip, leaveTrip, listMyTrips } from "./trips"
+import {
+  createTrip,
+  deleteTrip,
+  getTrip,
+  leaveTrip,
+  listMyTrips,
+} from "./trips"
 
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }))
 vi.mock("@/lib/city-photos", () => ({ addCityPhoto: vi.fn() }))
@@ -54,11 +64,18 @@ beforeEach(() => {
 })
 
 function logIn() {
-  supabase.auth.getUser.mockResolvedValue({ data: { user: { id: "u1" } }, error: null })
+  supabase.auth.getUser.mockResolvedValue({
+    data: { user: { id: "u1" } },
+    error: null,
+  })
 }
 
 describe("createTrip", () => {
-  const valid = { destinationId: 5, startDate: "2027-01-10", endDate: "2027-01-15" }
+  const valid = {
+    destinationId: 5,
+    startDate: "2027-01-10",
+    endDate: "2027-01-15",
+  }
 
   it("creates the trip and returns its id", async () => {
     supabase.rpc.mockResolvedValue({ data: TRIP, error: null })
@@ -81,17 +98,26 @@ describe("createTrip", () => {
 
     await createTrip(valid)
 
-    expect(supabase.rpc).toHaveBeenCalledWith("create_trip", expect.objectContaining({ p_title: undefined }))
+    expect(supabase.rpc).toHaveBeenCalledWith(
+      "create_trip",
+      expect.objectContaining({ p_title: undefined })
+    )
   })
 
   it.each([
     [{ ...valid, destinationId: 0 }, "Choose a destination from the list."],
     [{ ...valid, destinationId: 1.5 }, "Choose a destination from the list."],
     [null, "Choose a destination from the list."],
-    [{ ...valid, startDate: "10/01/2027" }, "Choose a start date and an end date."],
+    [
+      { ...valid, startDate: "10/01/2027" },
+      "Choose a start date and an end date.",
+    ],
     [{ ...valid, endDate: undefined }, "Choose a start date and an end date."],
   ])("rejects invalid input %#", async (input, message) => {
-    expect(await createTrip(input as never)).toEqual({ ok: false, error: message })
+    expect(await createTrip(input as never)).toEqual({
+      ok: false,
+      error: message,
+    })
     expect(supabase.rpc).not.toHaveBeenCalled()
   })
 
@@ -103,10 +129,16 @@ describe("createTrip", () => {
       "The start date cannot be in the past",
     ],
     [
-      { code: "23514", message: 'new row violates check constraint "trips_title_check"' },
+      {
+        code: "23514",
+        message: 'new row violates check constraint "trips_title_check"',
+      },
       "The title can be at most 100 characters.",
     ],
-    [{ code: "XX000", message: "boom" }, "Something went wrong. Please try again."],
+    [
+      { code: "XX000", message: "boom" },
+      "Something went wrong. Please try again.",
+    ],
   ])("explains database error %#", async (error, message) => {
     supabase.rpc.mockResolvedValue({ data: null, error })
 
@@ -117,7 +149,10 @@ describe("createTrip", () => {
 
 describe("listMyTrips", () => {
   it("asks a visitor to log in", async () => {
-    expect(await listMyTrips()).toEqual({ ok: false, error: "You need to log in first." })
+    expect(await listMyTrips()).toEqual({
+      ok: false,
+      error: "You need to log in first.",
+    })
   })
 
   it("lists the user's trips, soonest first", async () => {
@@ -127,7 +162,10 @@ describe("listMyTrips", () => {
 
     expect(await listMyTrips()).toEqual({ ok: true, data: [summary] })
     expect(supabase.from).toHaveBeenCalledWith("trip_overview")
-    expect(query.calls).toContainEqual(["order", ["start_date", { ascending: true }]])
+    expect(query.calls).toContainEqual([
+      "order",
+      ["start_date", { ascending: true }],
+    ])
   })
 
   it("looks up one city's photo at a time", async () => {
@@ -144,7 +182,9 @@ describe("listMyTrips", () => {
     expect(vi.mocked(addCityPhoto).mock.calls).toEqual([[5]])
 
     finishFirst()
-    await vi.waitFor(() => expect(vi.mocked(addCityPhoto).mock.calls).toEqual([[5], [8]]))
+    await vi.waitFor(() =>
+      expect(vi.mocked(addCityPhoto).mock.calls).toEqual([[5], [8]])
+    )
   })
 
   it("looks up the photo of each city without one, once per city", async () => {
@@ -156,7 +196,9 @@ describe("listMyTrips", () => {
       image_credit: "Jim Gordon, CC BY 2.0",
       image_source_url: "https://commons.wikimedia.org/wiki/File:Erbil.jpg",
     }
-    supabase.from.mockReturnValueOnce(fakeQuery({ data: [overviewRow, withPhoto, overviewRow] }))
+    supabase.from.mockReturnValueOnce(
+      fakeQuery({ data: [overviewRow, withPhoto, overviewRow] })
+    )
 
     const result = await listMyTrips()
 
@@ -170,9 +212,14 @@ describe("listMyTrips", () => {
 
   it("passes on database errors", async () => {
     logIn()
-    supabase.from.mockReturnValueOnce(fakeQuery({ data: null, error: { message: "timeout" } }))
+    supabase.from.mockReturnValueOnce(
+      fakeQuery({ data: null, error: { message: "timeout" } })
+    )
 
-    expect(await listMyTrips()).toEqual({ ok: false, error: "Something went wrong. Please try again." })
+    expect(await listMyTrips()).toEqual({
+      ok: false,
+      error: "Something went wrong. Please try again.",
+    })
   })
 })
 
@@ -186,18 +233,26 @@ describe("getTrip", () => {
   ]
 
   it("asks a visitor to log in", async () => {
-    expect(await getTrip(TRIP)).toEqual({ ok: false, error: "You need to log in first." })
+    expect(await getTrip(TRIP)).toEqual({
+      ok: false,
+      error: "You need to log in first.",
+    })
   })
 
   it("says Trip not found for an invalid id", async () => {
     logIn()
-    expect(await getTrip("nope")).toEqual({ ok: false, error: "Trip not found" })
+    expect(await getTrip("nope")).toEqual({
+      ok: false,
+      error: "Trip not found",
+    })
   })
 
   it("returns the trip with its members", async () => {
     logIn()
     const members = fakeQuery({ data: memberRows })
-    supabase.from.mockReturnValueOnce(fakeQuery({ data: overviewRow })).mockReturnValueOnce(members)
+    supabase.from
+      .mockReturnValueOnce(fakeQuery({ data: overviewRow }))
+      .mockReturnValueOnce(members)
 
     expect(await getTrip(TRIP)).toEqual({
       ok: true,
@@ -220,7 +275,10 @@ describe("getTrip", () => {
 
   it("does not look up a photo the city already has", async () => {
     logIn()
-    const withPhoto = { ...overviewRow, image_url: "https://upload.wikimedia.org/istanbul.jpg" }
+    const withPhoto = {
+      ...overviewRow,
+      image_url: "https://upload.wikimedia.org/istanbul.jpg",
+    }
     supabase.from
       .mockReturnValueOnce(fakeQuery({ data: withPhoto }))
       .mockReturnValueOnce(fakeQuery({ data: memberRows }))
@@ -245,7 +303,10 @@ describe("getTrip", () => {
       .mockReturnValueOnce(fakeQuery({ error: { message: "trip failed" } }))
       .mockReturnValueOnce(fakeQuery({ data: [] }))
 
-    expect(await getTrip(TRIP)).toEqual({ ok: false, error: "Something went wrong. Please try again." })
+    expect(await getTrip(TRIP)).toEqual({
+      ok: false,
+      error: "Something went wrong. Please try again.",
+    })
   })
 
   it("passes on an error reading the members", async () => {
@@ -254,13 +315,19 @@ describe("getTrip", () => {
       .mockReturnValueOnce(fakeQuery({ data: overviewRow }))
       .mockReturnValueOnce(fakeQuery({ error: { message: "members failed" } }))
 
-    expect(await getTrip(TRIP)).toEqual({ ok: false, error: "Something went wrong. Please try again." })
+    expect(await getTrip(TRIP)).toEqual({
+      ok: false,
+      error: "Something went wrong. Please try again.",
+    })
   })
 })
 
 describe("deleteTrip", () => {
   it("says Trip not found for an invalid id", async () => {
-    expect(await deleteTrip("nope")).toEqual({ ok: false, error: "Trip not found" })
+    expect(await deleteTrip("nope")).toEqual({
+      ok: false,
+      error: "Trip not found",
+    })
     expect(supabase.rpc).not.toHaveBeenCalled()
   })
 
@@ -268,21 +335,29 @@ describe("deleteTrip", () => {
     supabase.rpc.mockResolvedValue({ data: null, error: null })
 
     expect(await deleteTrip(TRIP)).toEqual({ ok: true, data: null })
-    expect(supabase.rpc).toHaveBeenCalledWith("delete_trip", { p_trip_id: TRIP })
+    expect(supabase.rpc).toHaveBeenCalledWith("delete_trip", {
+      p_trip_id: TRIP,
+    })
   })
 
   it.each([
     [{ code: "P0002", message: "Trip not found" }, "Trip not found"],
     [{ code: "42501", message: "Not logged in" }, "You need to log in first."],
     [
-      { code: "42501", message: "Only the trip organizer can delete this trip" },
+      {
+        code: "42501",
+        message: "Only the trip organizer can delete this trip",
+      },
       "Only the trip organizer can delete this trip.",
     ],
     [
       { code: "PGRST202", message: "Could not find the function" },
       "This action requires pushing the latest database migration to Supabase.",
     ],
-    [{ code: "XX000", message: "boom" }, "Something went wrong. Please try again."],
+    [
+      { code: "XX000", message: "boom" },
+      "Something went wrong. Please try again.",
+    ],
   ])("explains database error %#", async (error, message) => {
     supabase.rpc.mockResolvedValue({ data: null, error })
 
@@ -292,7 +367,10 @@ describe("deleteTrip", () => {
 
 describe("leaveTrip", () => {
   it("says Trip not found for an invalid id", async () => {
-    expect(await leaveTrip("nope")).toEqual({ ok: false, error: "Trip not found" })
+    expect(await leaveTrip("nope")).toEqual({
+      ok: false,
+      error: "Trip not found",
+    })
     expect(supabase.rpc).not.toHaveBeenCalled()
   })
 
@@ -314,7 +392,10 @@ describe("leaveTrip", () => {
       { code: "PGRST202", message: "Could not find the function" },
       "This action requires pushing the latest database migration to Supabase.",
     ],
-    [{ code: "XX000", message: "boom" }, "Something went wrong. Please try again."],
+    [
+      { code: "XX000", message: "boom" },
+      "Something went wrong. Please try again.",
+    ],
   ])("explains database error %#", async (error, message) => {
     supabase.rpc.mockResolvedValue({ data: null, error })
 

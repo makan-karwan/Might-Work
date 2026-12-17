@@ -4,14 +4,21 @@
 // the user is not on simply finds nothing. These helpers turn that into one clear answer for every
 // trip feature: "Trip not found", whether the trip does not exist or belongs to another group.
 
-import { failure, NOT_LOGGED_IN, success, unexpectedError, type Result } from "@/lib/result"
+import {
+  failure,
+  NOT_LOGGED_IN,
+  success,
+  unexpectedError,
+  type Result,
+} from "@/lib/result"
 import type { createClient } from "@/lib/supabase/server"
 
 type Supabase = Awaited<ReturnType<typeof createClient>>
 
 export const TRIP_NOT_FOUND = "Trip not found"
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 // True if `value` looks like a trip (or item, expense, invitation) id.
 export function isId(value: unknown): value is string {

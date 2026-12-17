@@ -32,7 +32,8 @@ export type ChangeLogEntry = {
   createdAt: string
 }
 
-const ENTRY_COLUMNS = "id, action, summary, item_id, created_at, user:profiles(name)"
+const ENTRY_COLUMNS =
+  "id, action, summary, item_id, created_at, user:profiles(name)"
 
 // The trip's change log, newest first. Shows "Trip not found" for a trip the user is not on.
 // Pass `ids` to get only the entries with those ids.
@@ -44,7 +45,10 @@ export async function listChangeLog(
   const access = await requireTripMember(supabase, tripId)
   if (!access.ok) return access
 
-  let query = supabase.from("change_log").select(ENTRY_COLUMNS).eq("trip_id", access.data.tripId)
+  let query = supabase
+    .from("change_log")
+    .select(ENTRY_COLUMNS)
+    .eq("trip_id", access.data.tripId)
   if (ids !== undefined) query = query.in("id", [...ids])
 
   const { data, error } = await query

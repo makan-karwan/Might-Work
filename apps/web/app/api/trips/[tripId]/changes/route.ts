@@ -17,7 +17,12 @@ function parseSeen(param: string | null): number[] | undefined | null {
   if (param === null) return undefined
   if (param === "") return []
   const parts = param.split(",")
-  if (!parts.every((part) => /^\d+$/.test(part) && Number.isSafeInteger(Number(part)))) return null
+  if (
+    !parts.every(
+      (part) => /^\d+$/.test(part) && Number.isSafeInteger(Number(part))
+    )
+  )
+    return null
   return parts.slice(0, MAX_SEEN).map(Number)
 }
 
@@ -50,24 +55,41 @@ export async function GET(
   const afterParam = request.nextUrl.searchParams.get("after")
   const after = afterParam === null ? undefined : Number(afterParam)
 
-  if (afterParam !== null && !(/^\d+$/.test(afterParam) && Number.isSafeInteger(after))) {
-    return NextResponse.json({ error: "after must be a change log id" }, { status: HTTP_BAD_REQUEST })
+  if (
+    afterParam !== null &&
+    !(/^\d+$/.test(afterParam) && Number.isSafeInteger(after))
+  ) {
+    return NextResponse.json(
+      { error: "after must be a change log id" },
+      { status: HTTP_BAD_REQUEST }
+    )
   }
 
   const seen = parseSeen(request.nextUrl.searchParams.get("seen"))
   if (seen === null) {
-    return NextResponse.json({ error: "seen must be a list of change log ids" }, { status: HTTP_BAD_REQUEST })
+    return NextResponse.json(
+      { error: "seen must be a list of change log ids" },
+      { status: HTTP_BAD_REQUEST }
+    )
   }
 
   const sinceParam = request.nextUrl.searchParams.get("since")
   const since = sinceParam === null ? undefined : Number(sinceParam)
-  if (sinceParam !== null && !(/^\d+$/.test(sinceParam) && Number.isSafeInteger(since))) {
-    return NextResponse.json({ error: "since must be a time in milliseconds" }, { status: HTTP_BAD_REQUEST })
+  if (
+    sinceParam !== null &&
+    !(/^\d+$/.test(sinceParam) && Number.isSafeInteger(since))
+  ) {
+    return NextResponse.json(
+      { error: "since must be a time in milliseconds" },
+      { status: HTTP_BAD_REQUEST }
+    )
   }
 
   const result = await getTripChanges(tripId, after, seen, since)
   if (result.ok) {
-    return NextResponse.json(result.data, { headers: { "Cache-Control": "no-store" } })
+    return NextResponse.json(result.data, {
+      headers: { "Cache-Control": "no-store" },
+    })
   }
 
   const status =

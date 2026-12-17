@@ -62,7 +62,9 @@ export function TripDateField({
             defaultMonth={selected ?? first}
             startMonth={first}
             endMonth={last}
-            disabled={first && last ? { before: first, after: last } : undefined}
+            disabled={
+              first && last ? { before: first, after: last } : undefined
+            }
             onSelect={(day) => {
               onChange(localDateToIso(day))
               setOpen(false)
