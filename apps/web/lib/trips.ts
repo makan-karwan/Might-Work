@@ -130,20 +130,21 @@ export async function getTrip(tripId: string): Promise<Result<TripDetails>> {
   return success({ ...toSummary(trip.data), members: members.data.map(toMember) })
 }
 
-// Translates delete_trip and leave_trip database errors into user-facing messages.
+// Translates delete_trip and leave_trip database errors into user-facing messages. Any other
+// error is logged and shown as a general message.
 function explainMembershipError(
   error: { code?: string; message: string },
   forbiddenMessage: string
-): string {
+): Result {
   switch (error.code) {
     case "P0002":
-      return TRIP_NOT_FOUND
+      return failure(TRIP_NOT_FOUND)
     case "42501":
-      return error.message === "Not logged in" ? NOT_LOGGED_IN : forbiddenMessage
+      return failure(error.message === "Not logged in" ? NOT_LOGGED_IN : forbiddenMessage)
     case "PGRST202":
-      return MIGRATION_REQUIRED_ERROR
+      return failure(MIGRATION_REQUIRED_ERROR)
     default:
-      return error.message
+      return unexpectedError(error)
   }
 }
 
@@ -153,7 +154,7 @@ export async function deleteTrip(tripId: string): Promise<Result> {
 
   const supabase = await createClient()
   const { error } = await supabase.rpc("delete_trip", { p_trip_id: tripId })
-  if (error) return failure(explainMembershipError(error, DELETE_ONLY_ORGANIZER))
+  if (error) return explainMembershipError(error, DELETE_ONLY_ORGANIZER)
 
   return success(null)
 }
@@ -164,7 +165,7 @@ export async function leaveTrip(tripId: string): Promise<Result> {
 
   const supabase = await createClient()
   const { error } = await supabase.rpc("leave_trip", { p_trip_id: tripId })
-  if (error) return failure(explainMembershipError(error, LEAVE_NOT_FOR_ORGANIZER))
+  if (error) return explainMembershipError(error, LEAVE_NOT_FOR_ORGANIZER)
 
   return success(null)
 }

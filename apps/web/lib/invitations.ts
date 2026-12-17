@@ -28,6 +28,17 @@ export type MyInvitation = {
 }
 
 const INVITATION_NOT_FOUND = "Invitation not found"
+const ALREADY_INVITED = "This person has already been invited"
+
+// The messages invite_to_trip() raises itself, which are written for the user. Postgres's own
+// errors (for example a unique-constraint violation when two members invite the same address at
+// once) reuse the same error codes, so the code alone cannot tell them apart: only a message
+// from this list is shown as it is.
+const INVITE_MESSAGES = new Set([
+  "Enter a valid email address",
+  "This person is already a member of the trip",
+  ALREADY_INVITED,
+])
 
 // US-06: invite someone to the trip by email. Any member can invite. `emailed` says whether an
 // invitation email was sent: Supabase only emails people who do not have an account yet (and only
@@ -53,7 +64,10 @@ export async function inviteToTrip(
         return failure(TRIP_NOT_FOUND)
       case "22023": // Invalid email
       case "23505": // Already a member, or already invited
-        return failure(`${error.message}.`)
+        if (INVITE_MESSAGES.has(error.message)) return failure(`${error.message}.`)
+        // Two members inviting the same address at once reach the unique constraint instead.
+        if (error.code === "23505") return failure(`${ALREADY_INVITED}.`)
+        return unexpectedError(error)
       default:
         return unexpectedError(error)
     }
