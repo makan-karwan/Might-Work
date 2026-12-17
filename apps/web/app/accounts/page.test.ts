@@ -10,6 +10,7 @@ import AccountsPage from "./page"
 const push = vi.fn()
 const params = new URLSearchParams()
 const WRONG_PASSWORD = "Wrong email or password."
+const LINK_ERROR = "This link is invalid or has expired."
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push }),
@@ -28,6 +29,7 @@ beforeEach(() => {
   navigation = pendingRequest<void>()
   push.mockReturnValue(navigation.promise)
   params.delete("next")
+  params.delete("error")
   container = document.createElement("div")
   document.body.append(container)
   root = createRoot(container)
@@ -90,6 +92,120 @@ async function submit(password = "example-password") {
 }
 
 describe("Accounts page", () => {
+  it("keeps the link error through autofill and subsequent edits", () => {
+    params.set("error", "link")
+    renderPage()
+    expect(container.textContent).toContain(LINK_ERROR)
+    // Autofill can dispatch input events without focusing either field.
+    act(() => {
+      fill("email", "saved@example.com")
+      fill("password", "saved-password")
+    })
+    expect(container.textContent).toContain(LINK_ERROR)
+    act(() => {
+      container.querySelector<HTMLInputElement>("#email")!.focus()
+      fill("email", "edited@example.com")
+    })
+    expect(container.textContent).toContain(LINK_ERROR)
+    expect(logIn).not.toHaveBeenCalled()
+  })
+
+  it("dismisses the link error on submit and clears a new login error on edit", async () => {
+    params.set("error", "link")
+    const login = pendingRequest<Result>()
+    vi.mocked(logIn).mockReturnValueOnce(login.promise)
+    renderPage()
+    expect(container.textContent).toContain(LINK_ERROR)
+    await submit()
+    expect(logIn).toHaveBeenCalledOnce()
+    expect(container.textContent).not.toContain(LINK_ERROR)
+    await act(async () => login.resolve(failure(WRONG_PASSWORD)))
+    expect(container.textContent).toContain(WRONG_PASSWORD)
+    act(() => fill("password", "corrected-password"))
+    expect(container.textContent).not.toContain(WRONG_PASSWORD)
+    expect(container.textContent).not.toContain(LINK_ERROR)
+  })
+
+  it("dismisses the link error when switching forms and keeps it dismissed", () => {
+    params.set("error", "link")
+    renderPage()
+    expect(container.textContent).toContain(LINK_ERROR)
+    switchForm()
+    expect(container.textContent).not.toContain(LINK_ERROR)
+    switchForm()
+    expect(container.textContent).not.toContain(LINK_ERROR)
+  })
+
+  it.each([
+    ["Welcome Back", "current-password"],
+    ["Create Account", "new-password"],
+  ])("names the %s form and identifies its inputs", (title, passwordHint) => {
+    renderPage()
+    if (title === "Create Account") switchForm()
+    const headings = container.querySelectorAll("h1")
+    expect(headings).toHaveLength(1)
+    expect(headings[0]?.textContent).toBe(title)
+    expect(
+      container.querySelector("form")?.getAttribute("aria-labelledby")
+    ).toBe(headings[0]?.id)
+    expect(
+      container.querySelector("#email")?.getAttribute("autocomplete")
+    ).toBe("email")
+    expect(
+      container.querySelector("#password")?.getAttribute("autocomplete")
+    ).toBe(passwordHint)
+    if (title === "Create Account") {
+      expect(
+        container.querySelector("#name")?.getAttribute("autocomplete")
+      ).toBe("name")
+    }
+  })
+
+  it.each(["email", "password"])(
+    "clears a login error on editing %s",
+    async (field) => {
+      vi.mocked(logIn).mockResolvedValueOnce(failure(WRONG_PASSWORD))
+      renderPage()
+      await submit()
+      expect(container.textContent).toContain(WRONG_PASSWORD)
+      act(() => fill(field, "changed@example.com"))
+      expect(container.textContent).not.toContain(WRONG_PASSWORD)
+      expect(logIn).toHaveBeenCalledOnce()
+    }
+  )
+
+  it.each(["name", "email", "password"])(
+    "clears a registration error on editing %s",
+    async (field) => {
+      const error = "Email already used."
+      vi.mocked(register).mockResolvedValueOnce(failure(error))
+      renderPage()
+      switchForm()
+      await submit()
+      expect(container.textContent).toContain(error)
+      act(() => fill(field, "changed@example.com"))
+      expect(container.textContent).not.toContain(error)
+      expect(register).toHaveBeenCalledOnce()
+    }
+  )
+
+  it("keeps the confirmation message while editing registration details", async () => {
+    vi.mocked(register).mockResolvedValueOnce(
+      success({ needsConfirmation: true })
+    )
+    renderPage()
+    switchForm()
+    await submit()
+    act(() => {
+      fill("name", "Sarah")
+      fill("email", "sarah@example.com")
+      fill("password", "changed-password")
+    })
+    expect(container.textContent).toContain("Please check your email")
+    expect(register).toHaveBeenCalledOnce()
+    expect(push).not.toHaveBeenCalled()
+  })
+
   it("blocks switching during login and clears the error when switching afterwards", async () => {
     const login = pendingRequest<Result>()
     vi.mocked(logIn).mockReturnValueOnce(login.promise)
