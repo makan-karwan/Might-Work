@@ -133,7 +133,7 @@ Trips and invitations (T3, issue #20), the itinerary (T4, issue #22) and expense
 | `/`                     | For visitors: search for a city before logging in (US-04). Anyone logged in goes to My trips      |
 | `/trips`                | My trips (US-08): every trip you belong to, and the invitations waiting for you (US-07)           |
 | `/trips/new`            | Create a trip (US-05), with the city search (US-04)                                               |
-| `/trips/<id>`           | Overview of one trip: its itinerary, and Invite members for the organizer (US-06)                 |
+| `/trips/<id>`           | Overview of one trip: its expenses, its itinerary, and Invite members for the organizer (US-06)   |
 | `/trips/<id>/itinerary` | The full itinerary, day by day (US-09 to US-14)                                                   |
 | `/trips/<id>/expenses`  | Record shared expenses (US-17) and see who owes whom (US-18)                                      |
 | `/invitations`          | Your invitations. The invitation email leads here, and new users choose a name and password first |

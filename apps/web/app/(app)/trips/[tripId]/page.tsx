@@ -13,6 +13,7 @@ import { BackLink } from "@/components/back-link"
 import { TripMembershipAction } from "@/components/trip/trip-membership-action"
 import { TripNav } from "@/components/trip/trip-nav"
 import { TripOverviewLive } from "@/components/trip/trip-overview-live"
+import { listExpenses } from "@/lib/expenses"
 import { listTripInvitations } from "@/lib/invitations"
 import { listItems } from "@/lib/itinerary"
 import { MY_TRIPS_PATH, tripPath } from "@/lib/paths"
@@ -34,17 +35,18 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: trip.ok ? `${trip.data.city} trip` : "Trip" }
 }
 
-// One trip (issue #20 + #22): where and when, its shared itinerary and its Members section.
+// One trip (issue #20 + #22): where and when, its expenses at a glance and its shared itinerary.
 // Opened after creating a trip (US-05), accepting an invitation (US-07) or from My trips (US-08).
 // Someone who is not a member gets "Trip not found", the same as for a trip that does not exist.
 export default async function TripPage({ params }: Props) {
   const { tripId } = await params
   const user = await requireUser(tripPath(tripId))
   const changes = await loadCursor(tripId)
-  const [trip, invitations, items] = await Promise.all([
+  const [trip, invitations, items, expenses] = await Promise.all([
     loadTrip(tripId),
     listTripInvitations(tripId),
     listItems(tripId),
+    listExpenses(tripId),
   ])
 
   if (!trip.ok && trip.error === TRIP_NOT_FOUND) notFound()
@@ -63,6 +65,7 @@ export default async function TripPage({ params }: Props) {
           initialTrip={trip.data}
           initialInvitations={invitations}
           initialItemsResult={items}
+          initialExpenses={expenses}
           currentUserId={user.id}
           initialCursor={changes.ok ? changes.data.cursor : undefined}
         />
