@@ -28,6 +28,7 @@ function makeEntry(id: number, summary = `change ${id}`): ChangeLogEntry {
     action: "item_added",
     summary,
     itemId: null,
+    itemTitle: "Museum",
     userName: "Alice",
     createdAt: "2026-12-16T10:00:00Z",
   }

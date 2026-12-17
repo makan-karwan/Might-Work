@@ -13,11 +13,11 @@ import {
 import { Button } from "@workspace/ui/components/button"
 
 import type { ChangeLogEntry } from "@/lib/change-log"
+import { entryPersonName } from "@/lib/change-log-display"
 import type { LiveConnectionState } from "@/lib/live-updates"
 
 const COLLAPSED_LOG_COUNT = 3
 const SINGLE_UPDATE_COUNT = 1
-const DELETED_USER_LABEL = "Deleted user"
 
 type Props = {
   connectionState: LiveConnectionState
@@ -111,7 +111,7 @@ export function LiveActivityBar({
             {visibleEntries.map((entry) => (
               <li key={entry.id} className="break-words">
                 <span className="font-medium text-foreground">
-                  {entry.userName ?? DELETED_USER_LABEL}
+                  {entryPersonName(entry)}
                 </span>{" "}
                 {entry.summary}
               </li>
