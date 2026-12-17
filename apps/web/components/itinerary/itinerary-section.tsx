@@ -98,6 +98,11 @@ const COMPACT_DOT_STYLES: Record<ItemKind, string> = {
   activity: "bg-emerald-600",
 }
 
+// True when the form is editing this item.
+function isEditFormOf(form: ActiveForm | null, itemId: string): boolean {
+  return form?.mode === "edit" && form.itemId === itemId
+}
+
 // Formats an item count with proper singular/plural wording.
 function formatItemCount(count: number): string {
   return count === 1 ? "1 item" : `${count} items`
@@ -332,11 +337,6 @@ export function ItinerarySection({
     setCollapsedDates(allDays.map((day) => day.date))
   }
 
-  // True when the open form is editing this item.
-  function isEditingItem(itemId: string): boolean {
-    return activeForm?.mode === "edit" && activeForm.itemId === itemId
-  }
-
   // Shows a form on its trip day, in place of any other form.
   function showForm(form: ActiveForm) {
     setStatusMessage("")
@@ -357,7 +357,7 @@ export function ItinerarySection({
       return
     }
     // Edit on the card of the item that is already being edited: there is nothing to replace.
-    if (form.mode === "edit" && isEditingItem(form.itemId)) {
+    if (form.mode === "edit" && isEditFormOf(activeForm, form.itemId)) {
       focusFormPanel()
       return
     }
@@ -407,10 +407,13 @@ export function ItinerarySection({
     )
   }
 
-  // Removes a deleted item and closes the edit form if that item was open.
+  // Removes a deleted item and closes the edit form if that item is open. Another form can be open by
+  // then: a live update can remove the item's card before the answer to the delete arrives.
   function handleDeleted(deleted: ItineraryItem) {
     setItems((current) => removeItemFromList(current, deleted.id))
-    if (isEditingItem(deleted.id)) setActiveForm(null)
+    setActiveForm((current) =>
+      isEditFormOf(current, deleted.id) ? null : current
+    )
     setStatusMessage(`Deleted "${deleted.title}" from the itinerary.`)
   }
 
@@ -712,7 +715,7 @@ export function ItinerarySection({
                             item={item}
                             stopIndex={index + 1}
                             overlappingItems={clashes}
-                            isEditing={isEditingItem(item.id)}
+                            isEditing={isEditFormOf(activeForm, item.id)}
                             onEdit={openEditForm}
                             onDeleted={handleDeleted}
                           />

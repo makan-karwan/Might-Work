@@ -410,6 +410,23 @@ describe("when the edited item is deleted", () => {
     expect(updateItem).not.toHaveBeenCalled()
   })
 
+  it("shows the item again when a later update still has it", async () => {
+    renderPage()
+    await press("Edit", card("Museum"))
+    type("note", "Bring student cards")
+    field("note").focus()
+    act(() => showItems([DINNER]))
+    expect(formTitle()).toBe("Deleted itinerary item")
+    act(() => showItems([MUSEUM, DINNER]))
+
+    expect(formTitle()).toBe("Edit itinerary item")
+    expect(container.textContent).not.toContain(DELETED_NOTICE)
+    expect(field("note").value).toBe("Bring student cards")
+    expect(field("note").readOnly).toBe(false)
+    expect(document.activeElement).toBe(field("note"))
+    expect(buttons("Save changes")[0]!.disabled).toBe(false)
+  })
+
   it("by the member, closes the form", async () => {
     vi.mocked(deleteItem).mockResolvedValueOnce(success(null))
     renderPage()
@@ -421,5 +438,22 @@ describe("when the edited item is deleted", () => {
     expect(formTitle()).toBeNull()
     expect(container.textContent).not.toContain(DELETED_NOTICE)
     expect(container.textContent).toContain('Deleted "Museum"')
+  })
+
+  it("by the member, does not close a form opened before the delete finished", async () => {
+    const deletion = pendingRequest<Result<null>>()
+    vi.mocked(deleteItem).mockReturnValueOnce(deletion.promise)
+    renderPage()
+    await press("Edit", card("Museum"))
+    await press("Delete", card("Museum"))
+    await press("Delete item")
+    // A live update removes the card, and its dialog with it, before the delete answers.
+    act(() => showItems([DINNER]))
+    await press("Edit", card("Dinner"))
+    type("note", "Table for six")
+    await act(async () => deletion.resolve(success(null)))
+
+    expect(field("title").value).toBe("Dinner")
+    expect(field("note").value).toBe("Table for six")
   })
 })
