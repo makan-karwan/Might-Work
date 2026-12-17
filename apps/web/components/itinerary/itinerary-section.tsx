@@ -4,6 +4,7 @@
 // Supports departures-board day chapters, a connected travel-artifact timeline, and compact day cards.
 
 import {
+  useId,
   useRef,
   useState,
   type Dispatch,
@@ -87,6 +88,84 @@ function formatItemCount(count: number): string {
   return count === 1 ? "1 item" : `${count} items`
 }
 
+// Names a day "Day 2", or "Other day" when its date is outside the trip.
+function formatDayName(day: ItineraryDay): string {
+  return day.dayNumber ? `Day ${day.dayNumber}` : "Other day"
+}
+
+// Renders a day's heading: a button that compacts or expands the day. Screen readers hear only the
+// day and date as its name; the number of items and a conflict are its description.
+function DayHeading({
+  day,
+  hasConflict,
+  isCompact,
+  onToggle,
+}: {
+  day: ItineraryDay
+  hasConflict: boolean
+  isCompact: boolean
+  onToggle: () => void
+}) {
+  const summaryId = useId()
+  const dayStamp = day.dayNumber ? formatDayNumber(day.dayNumber) : "—"
+  const dayName = formatDayName(day)
+
+  return (
+    <h2 className="min-w-0">
+      <button
+        type="button"
+        aria-label={`${dayName}, ${day.label}`}
+        aria-describedby={summaryId}
+        aria-expanded={!isCompact}
+        onClick={onToggle}
+        className={cn(
+          "group/day flex max-w-full items-center text-start outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          isCompact ? "gap-3.5" : "gap-4"
+        )}
+      >
+        <span
+          className={cn(
+            DESTINATION_FONT,
+            "leading-none text-foreground/90 tabular-nums",
+            isCompact ? "text-3xl sm:text-4xl" : "text-4xl sm:text-5xl"
+          )}
+          aria-hidden
+        >
+          {dayStamp}
+        </span>
+        <span
+          className={cn("w-px shrink-0 bg-border", isCompact ? "h-8" : "h-9")}
+          aria-hidden
+        />
+        <span className="min-w-0 space-y-0.5">
+          <span className="flex flex-wrap items-center gap-2">
+            <span className="font-sans text-xs font-semibold tracking-[0.2em] text-primary uppercase">
+              {dayName}
+            </span>
+            <span id={summaryId} className="contents">
+              <span className="font-sans text-xs text-muted-foreground">
+                <span aria-hidden>·</span> {formatItemCount(day.items.length)}
+              </span>
+              {hasConflict && (
+                <Badge
+                  variant="outline"
+                  className="border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300"
+                >
+                  <AlertTriangleIcon className="size-3" aria-hidden />
+                  Conflict
+                </Badge>
+              )}
+            </span>
+          </span>
+          <span className="block truncate text-base font-medium text-foreground group-hover/day:text-primary">
+            {day.label}
+          </span>
+        </span>
+      </button>
+    </h2>
+  )
+}
+
 // Renders a full-width, taller compact summary card with items stacked vertically under the day header.
 function CompactDayCard({
   day,
@@ -105,8 +184,6 @@ function CompactDayCard({
   onExpand: () => void
   onAdd: () => void
 }) {
-  const dayStamp = day.dayNumber ? formatDayNumber(day.dayNumber) : "—"
-  const dayEyebrow = day.dayNumber ? `Day ${day.dayNumber}` : "Other day"
   const previewItems = visibleItems.slice(0, MAX_COMPACT_PREVIEW_ITEMS)
   const hiddenCount = visibleItems.length - previewItems.length
 
@@ -119,45 +196,12 @@ function CompactDayCard({
     >
       {/* Top row: day number, date, conflict badge and Expand / Add buttons. */}
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <button
-          type="button"
-          aria-expanded={false}
-          onClick={onExpand}
-          className="group/expand flex min-w-0 items-center gap-3.5 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <span
-            className={cn(
-              DESTINATION_FONT,
-              "text-3xl leading-none text-foreground/90 tabular-nums sm:text-4xl"
-            )}
-            aria-hidden
-          >
-            {dayStamp}
-          </span>
-          <div className="h-8 w-px shrink-0 bg-border" aria-hidden />
-          <div className="min-w-0 space-y-0.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-sans text-xs font-semibold tracking-[0.18em] text-primary uppercase">
-                {dayEyebrow}
-              </span>
-              <span className="font-sans text-xs text-muted-foreground">
-                · {formatItemCount(day.items.length)}
-              </span>
-              {dayHasConflict && (
-                <Badge
-                  variant="outline"
-                  className="border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300"
-                >
-                  <AlertTriangleIcon className="size-3" aria-hidden />
-                  Conflict
-                </Badge>
-              )}
-            </div>
-            <p className="truncate text-base font-medium text-foreground group-hover/expand:text-primary">
-              {day.label}
-            </p>
-          </div>
-        </button>
+        <DayHeading
+          day={day}
+          hasConflict={dayHasConflict}
+          isCompact
+          onToggle={onExpand}
+        />
 
         <div className="flex shrink-0 items-center gap-1.5">
           <Button type="button" size="xs" variant="ghost" onClick={onExpand}>
@@ -364,11 +408,16 @@ export function ItinerarySection({
     <section aria-label="Shared itinerary" className="space-y-8">
       {/* Toolbar: category filter pills, compact/expand toggle and primary Add item action. */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
-        <div className="flex flex-wrap items-center gap-2">
+        <div
+          role="group"
+          aria-label="Filter items by category"
+          className="flex flex-wrap items-center gap-2"
+        >
           <Button
             type="button"
             size="xs"
             variant={kindFilter === "all" ? "default" : "outline"}
+            aria-pressed={kindFilter === "all"}
             onClick={() => setKindFilter("all")}
           >
             All ({items.length})
@@ -381,6 +430,7 @@ export function ItinerarySection({
                 type="button"
                 size="xs"
                 variant={kindFilter === kind ? "default" : "outline"}
+                aria-pressed={kindFilter === kind}
                 onClick={() => setKindFilter(kind)}
               >
                 {ITEM_KIND_LABELS[kind]} ({count})
@@ -492,60 +542,22 @@ export function ItinerarySection({
             )
           }
 
-          const dayStamp = day.dayNumber ? formatDayNumber(day.dayNumber) : "—"
-          const dayEyebrow = day.dayNumber
-            ? `Day ${day.dayNumber}`
-            : "Other day"
+          const dayName = formatDayName(day)
 
           return (
             <section
               key={day.date}
-              aria-label={`${dayEyebrow} ${day.label}`}
+              aria-label={`${dayName} ${day.label}`}
               className="space-y-4"
             >
               {/* Swiss editorial day chapter header with per-day collapse toggle. */}
               <div className="flex flex-wrap items-end justify-between gap-4 border-b-2 border-foreground/15 pb-3">
-                <button
-                  type="button"
-                  aria-expanded={true}
-                  onClick={() => toggleDayCollapsed(day.date)}
-                  className="group/day flex items-center gap-4 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <span
-                    className={cn(
-                      DESTINATION_FONT,
-                      "text-4xl leading-none text-foreground/90 tabular-nums sm:text-5xl"
-                    )}
-                    aria-hidden
-                  >
-                    {dayStamp}
-                  </span>
-
-                  <div className="h-9 w-px bg-border" aria-hidden />
-
-                  <div className="space-y-0.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="font-sans text-xs font-semibold tracking-[0.2em] text-primary uppercase">
-                        {dayEyebrow}
-                      </h2>
-                      <span className="font-sans text-[11px] text-muted-foreground">
-                        · {formatItemCount(day.items.length)}
-                      </span>
-                      {dayHasConflict && (
-                        <Badge
-                          variant="outline"
-                          className="border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300"
-                        >
-                          <AlertTriangleIcon className="size-3" aria-hidden />
-                          Conflict
-                        </Badge>
-                      )}
-                    </div>
-                    <p className="text-base font-medium text-foreground group-hover/day:text-primary">
-                      {day.label}
-                    </p>
-                  </div>
-                </button>
+                <DayHeading
+                  day={day}
+                  hasConflict={dayHasConflict}
+                  isCompact={false}
+                  onToggle={() => toggleDayCollapsed(day.date)}
+                />
 
                 <div className="flex items-center gap-1.5">
                   <Button
@@ -553,7 +565,7 @@ export function ItinerarySection({
                     size="xs"
                     variant="ghost"
                     onClick={() => toggleDayCollapsed(day.date)}
-                    aria-label={`Compact ${dayEyebrow}`}
+                    aria-label={`Compact ${dayName}`}
                   >
                     <ChevronDownIcon className="size-3.5" aria-hidden />
                     Compact
