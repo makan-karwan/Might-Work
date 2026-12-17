@@ -27,8 +27,8 @@ export type ChangeLogEntry = {
   summary: string
   // The item, expense, invitation or member the entry is about (it may since have been deleted).
   itemId: string | null
-  // The name stored with the entry. For "left the trip" that is the name of the person who left, or
-  // "a former member" once their account is deleted.
+  // The title stored with the entry, such as "Museum" or the invited email. "joined the trip" and
+  // "left the trip" store that person's name, which delete_account() replaces with "a former member".
   itemTitle: string
   // Who made the change, or null if the reader cannot see their profile: their account has since been
   // deleted, or they left and share no other trip with the reader. entryPersonName says what to show.

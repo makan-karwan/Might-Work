@@ -45,8 +45,8 @@ describe("entryPersonName", () => {
     ["item_added", "Museum"],
     ["trip_edited", "Weekend in Paris"],
     ["invitation_withdrawn", "an invitation"],
-    // Only "left the trip" names the person; a title here must never be shown as one.
-    ["member_joined", "a former member"],
+    // This one stores the person's name too, but only "left the trip" shows it (issue #137).
+    ["member_joined", "Carol"],
     ["member_invited", "sam@example.com"],
   ] as const)(
     "says Deleted user for %s when the person cannot be read",
