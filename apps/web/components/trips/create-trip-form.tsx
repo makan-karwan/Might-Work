@@ -208,12 +208,18 @@ export function CreateTripForm({
         )}
 
         <div className="flex flex-col gap-4">
-          {hint && <FieldDescription>{hint}</FieldDescription>}
+          {hint && (
+            <FieldDescription id="create-trip-hint">{hint}</FieldDescription>
+          )}
           <Field orientation="horizontal" className="justify-end">
             <Button variant="outline" asChild>
               <Link href={MY_TRIPS_PATH}>Cancel</Link>
             </Button>
-            <Button type="submit" disabled={!canSubmit}>
+            <Button
+              type="submit"
+              disabled={!canSubmit}
+              aria-describedby={hint ? "create-trip-hint" : undefined}
+            >
               {isSaving && <Spinner data-icon="inline-start" />}
               Create trip
             </Button>
